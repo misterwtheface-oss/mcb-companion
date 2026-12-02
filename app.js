@@ -44,7 +44,6 @@ function rich(t) {
   h = h.replace(/\[\/?(center|i|u|wave|shake|outline_size|outline_color|font_size)[^\]]*\]/g, '');
   return `<span class="rt">${h}</span>`;
 }
-const plain = t => (t || '').replace(/\[[^\]]*\]/g, ' ').toLowerCase();
 const stickerText = (s, q = 1) => s.t ? s.t[Math.min(q, s.t.length) - 1] : (s.tpl || '');
 function unlockText(ul, short) {
   if (!ul || (!ul[0].length && !ul[1].length)) return '';
@@ -274,13 +273,34 @@ function pageStickers() {
   </div>
   <div class="book" id="book"></div>`;
 }
+// search: accents folded (Piñata = pinata), [icon=candy] / [keyword=x] read as words, each copy level's text searched
+// as its own line (with the name); a {0} placeholder in a template-only effect counts as any number
+const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/['’]/g, '').replace(/\{\d+\}/g, ' # ').replace(/[^a-z0-9#]+/g, ' ').trim();
+const searchText = t => fold(String(t || '').replace(/\[(?:icon|keyword)=([^\]]+)\]/g, ' $1 ').replace(/\[[^\]]*\]/g, ' '));
+let BOOK_IDX = null;
+function bookIndex() {
+  return BOOK_IDX || (BOOK_IDX = S.map(s => [...(s.t || [s.tpl]), ...(s.tips || []).flat()].map(t => {
+    const words = searchText(s.n + ' ' + t).split(' ');
+    return { text: words.join(' '), nums: new Set(words.filter(w => /^\d+$/.test(w))), anyNum: words.includes('#') };
+  })));
+}
+// 2 = the query as a phrase in one line, 1 = every query word in one line (numbers whole, words anywhere in a word), 0 = miss
+function bookPhrase(qw) {
+  return new RegExp(qw.map(w => /^\d+$/.test(w) ? `(?<![0-9])(?:${w}|#)(?![0-9])` : w).join(' '));
+}
+function bookMatch(lines, qw, phrase) {
+  if (lines.some(ix => phrase.test(ix.text))) return 2;
+  return lines.some(ix => qw.every(w => /^\d+$/.test(w) ? ix.anyNum || ix.nums.has(w) : ix.text.includes(w))) ? 1 : 0;
+}
 function renderBook() {
   const el = $('#book');
   if (!el) return;
-  const q = book.q.trim().toLowerCase();
-  const list = S.map((s, i) => [s, i]).filter(([s]) => s.alt === undefined &&
-    (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar) &&
-    (!q || s.n.toLowerCase().includes(q) || plain(stickerText(s)).includes(q)));
+  const qw = fold(book.q).split(' ').filter(w => w && w !== '#');
+  const idx = qw.length ? bookIndex() : null, phrase = idx && bookPhrase(qw);
+  const list = S.map((s, i) => [s, i, idx ? bookMatch(idx[i], qw, phrase) : 1]).filter(([s, , hit]) => hit &&
+    s.alt === undefined && (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar))
+    .sort((a, b) => b[2] - a[2]);
   el.innerHTML = list.length ? list.map(([s, i]) => `<button class="r-${s.r}" data-unit="${i}" title="${esc(s.n)}">
     <img loading="lazy" alt="" src="${s.img}"><span>${esc(s.n)}</span></button>`).join('')
     : '<p class="note">No stickers match.</p>';
