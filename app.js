@@ -416,9 +416,14 @@ function craftBelow(ls) {
   if (FEATURES.synergy && ls.length > 1) parts.push(cardSynergyHtml(ls));
   if (FEATURES.keywordTips) {
     const kws = [...new Set(ls.flatMap(l => l.s.kw))];
-    if (kws.length) parts.push(`<div class="tips">${kws.map(tipHtml).join('')}</div>`);
+    const hidden = ls.flatMap(l => (l.s.tips || []).map(t => [l.s.n + ': ' + t[0], t[1]]));
+    if (kws.length || hidden.length) parts.push(`<div class="tips">${hidden.map(hiddenTipHtml).join('')}${kws.map(tipHtml).join('')}</div>`);
   }
   return parts.join('');
+}
+// what the game's text hides, written from the code in the game's tooltip style (marked as ours)
+function hiddenTipHtml([title, text]) {
+  return `<div class="tip hidden-tip"><img class="star" alt="" src="${D.ui.star}"><span class="ours">from the code</span><h3>${esc(title)}</h3>${rich(text)}</div>`;
 }
 function tipHtml(k) {
   const t = D.keywords[k];
@@ -528,7 +533,7 @@ function stickerSheet(st) {
   const i = st.id, s = S[i];
   const max = s.t ? s.t.length : 1;
   const notes = [];
-  if (FEATURES.codeNotes && s.a) notes.push(`<div class="note"><b>${s.a[0] === 'd' ? 'The game text is wrong here' : 'The text leaves out'}:</b> ${esc(s.a[1])}</div>`);
+  if (FEATURES.codeNotes && s.a && !s.tips) notes.push(`<div class="note"><b>${s.a[0] === 'd' ? 'The game text is wrong here' : 'The text leaves out'}:</b> ${esc(s.a[1])}</div>`);
   if (FEATURES.starValue && s.sv) notes.push(starValueHtml(s.sv));
   if (s.into) notes.push(`<div class="note"><b>Turns into:</b> ${s.into.map(id => BY_ID[id] !== undefined ? unitLink(BY_ID[id]) : esc(id)).join(', ')}</div>`);
   if (!s.t) notes.push(`<div class="note">This effect's numbers depend on the battle, so the text shows the game's blanks.</div>`);
@@ -548,6 +553,7 @@ function stickerSheet(st) {
     <div class="preview"><div class="line">${max > 1 ? `<span class="copies">x${st.q}</span>` : ''}${rich(stickerText(s, st.q))}</div></div>
     ${max > 1 ? `<div class="stepper"><button class="btn slim" data-q="-1" ${st.q <= 1 ? 'disabled' : ''}>−</button>
       <span>${st.q} ${st.q === 1 ? 'copy' : 'copies'} on one card</span><button class="btn slim" data-q="1" ${st.q >= max ? 'disabled' : ''}>+</button></div>` : ''}
+    ${s.tips ? `<div class="tips">${s.tips.map(hiddenTipHtml).join('')}</div>` : ''}
     <button class="btn" data-addcard="${i}">Add to my card</button>
     ${notes.join('')}
     <section><h2>When it shows up</h2><ul class="facts">${drop}${ul ? `<li>Unlock: ${ul}</li>` : '<li>Unlocked from the start.</li>'}</ul>

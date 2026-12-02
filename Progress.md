@@ -27,6 +27,10 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
 - 2026-12-01: star values in plain words per kind (every play / average / when a condition holds / not from playing);
   position-dependent stickers (Goal stickers, Knight ...) show average stars per number of lines above or below
   instead of one best-spot number.
+- 2026-12-01: hidden-effect tooltips: 103 tooltips on 87 stickers in the game's keyword-tooltip style (yellow title,
+  game wording and icons, "from the code" tag) for what the effect text hides (goal chance per line, triangular
+  growth, tokens counted from every side, copy scaling the text gets wrong, hidden conditions). Shown on the sticker
+  sheet and under the crafted card. Source: ../_mcb_extract/data/sticker_tips.json (code-cited).
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.

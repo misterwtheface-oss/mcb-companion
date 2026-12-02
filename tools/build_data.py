@@ -154,6 +154,14 @@ for s in STK:
     a = s['audit']
     if a['verdict'] in ('differs', 'omits'):
         rec['a'] = [a['verdict'][0], a['note']]
+    if s.get('tips'):
+        # hidden-effect tooltips (../_mcb_extract/data/sticker_tips.json): game keyword-tooltip style, code-cited
+        rec['tips'] = [[t['title'], t['text']] for t in s['tips']]
+        for t in s['tips']:
+            used_icons.update(re.findall(r'\[icon=([^\]]+)\]', t['text']))
+            for k in re.findall(r'\[keyword=([^\]]+)\]', t['text']):
+                if k.upper().replace(' ', '').replace(':', '') not in keywords and k not in keywords:
+                    errors.append(f'sticker {s["id"]}: tooltip keyword {k} has no game tooltip')
     st = s.get('stars') or {}
     if st and st.get('kind') != 'none':
         rec['sv'] = [st.get('kind'), st.get('stars_1'), st.get('stars_holo2'), st.get('stars_per_candy'),
