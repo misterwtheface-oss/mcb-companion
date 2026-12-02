@@ -1,18 +1,34 @@
 # MCB Companion — progress
 
-Target: a card crafter that rebuilds the game's card editor at high fidelity (user decision 2026-12-01), live on
-GitHub Pages (misterwtheface-oss/mcb-companion).
+Target (revised by the user 2026-12-01): a **build-prep and info app**. The synergy mapping is the main goal; the card
+crafter (BYO card) stays as one tool to test synergies. Live on GitHub Pages (misterwtheface-oss/mcb-companion).
+Screens: Decks (landing: starter decks) · Stickers (book + synergies) · Toys · Battles (activities, daily / super
+battles, week bosses, challenge bosses, with deck lists) · Craft.
 
 ## Done
 - 2026-12-01: v1 card crafter: card bases (Blue, Purple, Teal, Green, Orange, Holo), sticker book (search, rarity,
   category), merged effect lines with copy-scaled text (1-8), finishes per copy (Holo counts twice, Gold rim + runs
   twice note, Worn +1 cost), candy badge, fire order, keyword bubbles, code-vs-text notes, star value, hatch target,
   links between stickers on the card. Saved in URL + localStorage.
+- 2026-12-01: v2 build prep. Landing = 14 starter decks in the game's icon grid (StarterPackIcon scenes); selecting
+  one shows the game's notepad blurb (+ cards / toy / coins / unlock on the ruled lines), the card stack with the
+  deck's first two cards and the toy in front (StarterPack.tscn layout), then the full deck (identical cards grouped
+  xN, Craft button per card) and the links inside the deck. Sticker book: one scrolling category tab row with
+  readable names (High Fever, Fantasy ...) + a rarity switch, no chip cloud. Sticker sheet: effect text by copies,
+  "When it shows up" (rarity odds per difficulty, run stages, drop weight, unlock), Feeds / Fed by grouped by channel
+  (stickers and toys, specific channels first, big ones folded at 12), works against. "When stickers drop" sheet
+  (rarity table, run-stage days per run length, droppable counts, how a roll works). Toys list + sheet (text,
+  unlock, starter of, carried by, synergies). Battles: activity odds per slot by day, opponents by section with
+  portrait, unlock, difficulty and day switch, toys, fav cap, deck. Routes: `#/decks/<id>`, `#/stickers`, `#/toys`,
+  `#/battles/<tab>`, `#/battles/opp/<id>/<R|N|H><day>`, `#/craft/<card>` (old `#c=` links still open the crafter).
 
 ## Open
-- Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's detail.
-- Toys and opponents screens (data ready in ../_mcb_extract/data/app/: toys, opponents, decks, packs).
+- Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.
 - Sticker placement: the game scatters stickers at random spots; the app shares the window evenly.
 - In-battle cost modifiers (Hot Cocoa, Chef's Hat, Bow / Neck Tie, Robot M / N, Day / Night, Candy Tax) not applied.
-- 6 sticker texts show the game's blanks (FishingRod, IceCube, NiceDrink, Popsicle, Snail, Cow).
-- Category chips show the game's internal theme ids (hfever, lfever ...).
+- 6 sticker texts and 6 toy texts show the game's blanks ({0}{1}: FishingRod, IceCube, NiceDrink, Popsicle, Snail,
+  Cow; Telescope, KnightHelmet, ShyPetTurtle, Goal, BlockStack, BoxingToy).
+- Generic channels (Stars, Fever) link most stickers to each other; a "strength" or relevance rank for links would
+  make the synergy lists sharper (graph work in the extract, synergy-graph skill).
+- Starter deck names are the icon themes (the game shows no deck name).
+- Story events (Mall, Daytrip ...) listed as one row; their options are not broken out yet.

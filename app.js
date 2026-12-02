@@ -1,14 +1,24 @@
 'use strict';
-/* MCB companion: card crafter. One card = a base colour + stickers; stickers of the same script class merge into one
-   effect line whose quantity = copies + Holo copies (game: res://Core/Card/Card.cs:1227-1268, :1828). Lines fire top
-   to bottom in the order shown. Data: window.MCB (data/data.js, built by tools/build_data.py). */
+/* MCB companion: build prep. Starter decks (landing), sticker book with synergies, toys, battles and activities, and the
+   card crafter. One card = a base colour + stickers; stickers of the same script class merge into one effect line whose
+   quantity = copies + Holo copies (game: res://Core/Card/Card.cs:1227-1268, :1828); lines fire top to bottom.
+   Data: window.MCB (data/data.js) and window.MCB_DECKS (data/decks.js, loaded on demand), built by tools/build_data.py. */
 const FEATURES = { synergy: true, keywordTips: true, codeNotes: true, starValue: true };
 const D = window.MCB;
-const S = D.stickers;
+const S = D.stickers, T = D.toys, NS = S.length;
 const BY_ID = Object.fromEntries(S.map((s, i) => [s.id, i]));
 const FIN = ['none', 'holo', 'gold', 'worn'];
 const FIN_LABEL = { none: 'Plain', holo: 'Holographic', gold: 'Gold', worn: 'Worn' };
-const CAT_ORDER = [...new Set(S.flatMap(s => s.c))].sort();
+const FIN_CODE = { h: 'holo', g: 'gold', w: 'worn' };
+const RAR = { C: 'Common', R: 'Rare', L: 'Legendary' };
+// sticker categories (Stickers.dat "Category"); quest = the Fantasy theme (FantasySet forces it, 05 § 7.2)
+const CAT_NAME = { general: 'General', candy: 'Candy', draw: 'Draw', bug: 'Bug', fish: 'Fish', dino: 'Dinosaur',
+  quest: 'Fantasy', fruit: 'Fruit', robot: 'Robot', farm: 'Farm', vehicle: 'Vehicle', detective: 'Detective',
+  flower: 'Flower', music: 'Music', sport: 'Sports', pirate: 'Pirate', shield: 'Shield', star: 'Star', snow: 'Snow',
+  hfever: 'High Fever', lfever: 'Low Fever' };
+const CATS = Object.entries(S.flatMap(s => s.c).reduce((m, c) => (m[c] = (m[c] || 0) + 1, m), {}))
+  .sort((a, b) => b[1] - a[1]).map(([c]) => c);
+const catName = c => CAT_NAME[c] || c;
 
 // ---------------------------------------------------------------- fonts (versioned URLs from the data build)
 (function fonts() {
@@ -19,50 +29,84 @@ const CAT_ORDER = [...new Set(S.flatMap(s => s.c))].sort();
   document.head.appendChild(st);
 })();
 
-// ---------------------------------------------------------------- state: {base, stickers:[{i, f}], order:[script]}
-const state = load() || { base: 'Blue', stickers: [], order: [] };
-
-function encode() {
-  return [state.base, state.stickers.map(x => S[x.i].id + (x.f ? '.' + x.f : '')).join(','), state.order.join(',')].join('|');
+// ---------------------------------------------------------------- small helpers
+const $ = sel => document.querySelector(sel);
+const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const pct = (a, b) => b ? (a / b * 100 >= 10 ? Math.round(a / b * 100) : (a / b * 100).toFixed(1).replace(/\.0$/, '')) + '%' : '–';
+function rich(t) {
+  let h = esc(t || '');
+  h = h.replace(/\[icon=([^\]]+)\]/g, (m, n) => D.icons[n] ? `<img class="icon" alt="${n}" src="${D.icons[n]}">` : n);
+  h = h.replace(/\[keyword=([^\]]+)\]/g, '<span class="kw">$1</span>');
+  h = h.replace(/\[color=#?([0-9a-fA-F]{6,8})\]/g, '<span style="color:#$1">').replace(/\[\/color\]/g, '</span>');
+  h = h.replace(/\[b\]/g, '<b>').replace(/\[\/b\]/g, '</b>');
+  h = h.replace(/\[p\]\[\/p\]|\[p\]/g, '<br>').replace(/\[\/p\]/g, '');
+  h = h.replace(/\[\/?(center|i|u|wave|shake|outline_size|outline_color|font_size)[^\]]*\]/g, '');
+  return `<span class="rt">${h}</span>`;
 }
-function decode(str) {
-  const [base, st, ord] = str.split('|');
-  if (!D.bases.some(b => b.id === base)) return null;
-  const stickers = (st || '').split(',').filter(Boolean).map(t => {
-    const [id, f] = t.split('.');
-    return BY_ID[id] === undefined ? null : { i: BY_ID[id], f: FIN.includes(f) ? f : undefined };
-  }).filter(Boolean);
-  return { base, stickers, order: (ord || '').split(',').filter(Boolean) };
-}
-function load() {
-  const h = decodeURIComponent(location.hash.replace(/^#c=/, ''));
-  if (h) { const s = decode(h); if (s) return s; }
-  try { const s = decode(localStorage.getItem('mcb.card') || ''); if (s) return s; } catch (e) { /* none */ }
-  return null;
-}
-function save() {
-  const enc = encode();
-  try { localStorage.setItem('mcb.card', enc); } catch (e) { /* private mode */ }
-  history.replaceState(history.state, '', state.stickers.length ? '#c=' + encodeURIComponent(enc)
-    : location.pathname + location.search);
+const plain = t => (t || '').replace(/\[[^\]]*\]/g, ' ').toLowerCase();
+const stickerText = (s, q = 1) => s.t ? s.t[Math.min(q, s.t.length) - 1] : (s.tpl || '');
+function unlockText(ul, short) {
+  if (!ul || (!ul[0].length && !ul[1].length)) return '';
+  const name = a => !D.achievements[a] ? esc(a) : short ? `<b>${esc(D.achievements[a][0])}</b>`
+    : `<b>${esc(D.achievements[a][0])}</b> <span class="dim">(${esc(D.achievements[a][1])})</span>`;
+  const parts = [];
+  if (ul[0].length) parts.push(ul[0].map(name).join(' and '));
+  if (ul[1].length) parts.push((ul[1].length > 1 ? 'one of ' : '') + ul[1].map(name).join(' / '));
+  return parts.join(', plus ');
 }
 
-// ---------------------------------------------------------------- the card model
-function lines() {
+// ---------------------------------------------------------------- decks.js (on demand)
+let decksReady = null;
+function loadDecks() {
+  if (window.MCB_DECKS) return Promise.resolve();
+  if (!decksReady) {
+    decksReady = new Promise((ok, fail) => {
+      const sc = document.createElement('script');
+      sc.src = D.decksJs || 'data/decks.js';
+      sc.onload = ok; sc.onerror = fail;
+      document.head.appendChild(sc);
+    });
+  }
+  return decksReady;
+}
+// "<base index>:<sticker index>[h|g|w],..." -> {base, stickers:[{i, f}]}
+function parseCard(str) {
+  const [b, st] = str.split(':');
+  return { base: D.bases[+b].id, stickers: (st || '').split(',').filter(Boolean).map(t => {
+    const m = t.match(/^(\d+)([hgw]?)$/);
+    return { i: +m[1], f: FIN_CODE[m[2]] };
+  }) };
+}
+// identical cards grouped: [{card, n}]
+function deckGroups(id) {
+  const g = new Map();
+  for (const c of (window.MCB_DECKS || {})[id] || []) {
+    if (!g.has(c)) g.set(c, { card: parseCard(c), n: 0 });
+    g.get(c).n++;
+  }
+  return [...g.values()];
+}
+function deckCount(id) {
+  const d = (window.MCB_DECKS || {})[id] || [];
+  return { cards: d.length, stickers: d.reduce((a, c) => a + (c.split(':')[1] || '').split(',').filter(Boolean).length, 0) };
+}
+
+// ---------------------------------------------------------------- the card model (shared by crafter and deck views)
+function linesOf(stickers, order = []) {
   const by = new Map();
-  for (const x of state.stickers) {
+  for (const x of stickers) {
     const sc = S[x.i].sc;
     if (!by.has(sc)) by.set(sc, { sc, items: [] });
     by.get(sc).items.push(x);
   }
-  for (const sc of by.keys()) if (!state.order.includes(sc)) state.order.push(sc);
-  state.order = state.order.filter(sc => by.has(sc));
-  return state.order.map(sc => {
+  const ord = order.filter(sc => by.has(sc));
+  for (const sc of by.keys()) if (!ord.includes(sc)) ord.push(sc);
+  return { order: ord, ls: ord.map(sc => {
     const l = by.get(sc);
     const count = l.items.length, holo = l.items.filter(x => x.f === 'holo').length;
     return { ...l, s: S[l.items[0].i], count, holo, q: count + holo,
       gold: l.items.some(x => x.f === 'gold'), worn: l.items.filter(x => x.f === 'worn').length };
-  });
+  }) };
 }
 // Card.UpdateCardCost (res://Core/Card/Card.cs:1061-1145) without the in-battle modifiers
 function cost(ls) {
@@ -75,177 +119,487 @@ function cost(ls) {
   }
   return Math.max(0, c);
 }
-function lineText(l) {
-  const s = l.s;
-  if (s.t) return s.t[Math.min(l.q, s.t.length) - 1];
-  return s.tpl || '';
+
+// the game scatters stickers in the 317 x 230 window (StickerBook / Card.AddSticker); here they share it evenly
+function stickerWindow(stickers) {
+  const W = 317, H = 230;
+  const area = stickers.reduce((a, s) => a + s.wh[0] * s.wh[1], 0);
+  const k = Math.min(1, Math.sqrt(W * H * 0.55 / area));
+  return stickers.map(s => `<img alt="${esc(s.n)}" src="${s.img}" style="width:calc(${(s.wh[0] * k).toFixed(1)}px * var(--s));height:calc(${(s.wh[1] * k).toFixed(1)}px * var(--s))">`).join('');
 }
-
-// ---------------------------------------------------------------- rich text (the game's BBCode subset)
-const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-function rich(t) {
-  let h = esc(t);
-  h = h.replace(/\[icon=([^\]]+)\]/g, (m, n) => D.icons[n] ? `<img class="icon" alt="${n}" src="${D.icons[n]}">` : n);
-  h = h.replace(/\[keyword=([^\]]+)\]/g, '<span class="kw">$1</span>');
-  h = h.replace(/\[color=([0-9a-fA-F]{6,8})\]/g, '<span style="color:#$1">').replace(/\[\/color\]/g, '</span>');
-  h = h.replace(/\[b\]/g, '<b>').replace(/\[\/b\]/g, '</b>');
-  h = h.replace(/\[p\]\[\/p\]|\[p\]/g, '<br>').replace(/\[\/p\]/g, '');
-  h = h.replace(/\[\/?(center|i|u|wave|shake)[^\]]*\]/g, '');
-  return `<span class="rt">${h}</span>`;
-}
-
-// ---------------------------------------------------------------- render
-const $ = sel => document.querySelector(sel);
-function base() { return D.bases.find(b => b.id === state.base); }
-
-function renderBases() {
-  $('#bases').innerHTML = D.bases.map(b =>
-    `<button class="swatch" role="radio" aria-checked="${b.id === state.base}" aria-label="${b.id}" data-base="${b.id}"
-      style="background:${b.face}"></button>`).join('');
-}
-
-function renderCard() {
-  const b = base(), ls = lines(), c = cost(ls);
-  const wrap = $('#card-wrap');
-  const keep = window.scrollY;
-  const stickers = state.stickers.map(x => S[x.i]);
-  const win = stickers.length ? stickerWindow(stickers) : `<div class="empty">Add stickers to craft your card</div>`;
+// card = {base, stickers:[{i, f}], order}; opts.lineAttr(l) -> attributes for each effect line
+function cardHtml(card, opts = {}) {
+  const b = D.bases.find(x => x.id === card.base) || D.bases[0];
+  const { ls } = linesOf(card.stickers, card.order);
+  const c = cost(ls);
+  const win = card.stickers.length ? stickerWindow(card.stickers.map(x => S[x.i]))
+    : `<div class="empty">${opts.empty || ''}</div>`;
   const candies = c === 0 ? '' : c <= 5 ? Array(c).fill(`<img alt="" src="${b.candy}">`).join('')
     : `<img alt="" src="${b.candy}"><b>x</b><b class="n">${c}</b>`;
-  wrap.innerHTML = `
-    <div class="card ${b.id === 'Holo' ? 'holo' : ''}" style="--face:${b.face};--lip:${b.lip};--cost-shadow:${b.costShadow};--boxsh:${b.boxShadow}">
+  const attr = opts.lineAttr || (l => `data-sticker="${BY_ID[l.s.id]}"`);
+  return `<div class="card ${b.id === 'Holo' ? 'holo' : ''} ${opts.cls || ''}" style="--face:${b.face};--lip:${b.lip};--cost-shadow:${b.costShadow};--boxsh:${b.boxShadow};${opts.style || ''}">
       <div class="layer bg" style="border-image-source:url('${b.bg}')"></div>
       <div class="layer boxsh" style="-webkit-mask-box-image:url('${D.ui.boxShadow}') 270 20 50 20 / calc(270px * var(--s)) calc(20px * var(--s)) calc(50px * var(--s)) calc(20px * var(--s));mask-border:url('${D.ui.boxShadow}') 270 20 50 20 / calc(270px * var(--s)) calc(20px * var(--s)) calc(50px * var(--s)) calc(20px * var(--s))"></div>
       <div class="layer box" style="border-image-source:url('${b.box}')"></div>
       <div class="layer edge" style="border-image-source:url('${b.edgeHolo || D.ui.edge}')"></div>
       <div class="window">${win}</div>
       ${c ? `<div class="cost" style="border-image-source:url('${b.cost}')">${candies}</div>` : ''}
-      <div class="content ${c ? 'has-cost' : ''}">
-        ${ls.map((l, k) => lineHtml(l, k, ls.length)).join('')}
-      </div>
+      <div class="content ${c ? 'has-cost' : ''}">${ls.map(l => lineHtml(l, attr(l))).join('')}</div>
+      ${opts.badge || ''}
     </div>`;
-  window.scrollTo(0, keep);
 }
-
-function lineHtml(l, k, n) {
+function lineHtml(l, attr) {
   const fin = l.gold ? 'gold' : l.holo ? 'holo' : '';
   const rim = fin ? `--rim:url('${fin === 'gold' ? D.ui.goldEdge : D.ui.holoEdge}')` : '';
-  return `<div class="line ${fin}" style="${rim}" data-line="${l.sc}">
-    ${l.count > 1 || l.holo ? `<span class="copies">x${l.q}</span>` : ''}
-    ${rich(lineText(l))}</div>`;
+  return `<div class="line ${fin}" style="${rim}" ${attr}>
+    ${l.count > 1 || l.holo ? `<span class="copies">x${l.q}</span>` : ''}${rich(stickerText(l.s, l.q))}</div>`;
+}
+function deckGridHtml(id) {
+  if (!window.MCB_DECKS) return '<p class="note">Loading deck…</p>';
+  return `<div class="deck-grid">${deckGroups(id).map(g => `<div class="deck-card">
+      ${cardHtml(g.card, { cls: 'mini', badge: g.n > 1 ? `<span class="count">x${g.n}</span>` : '' })}
+      <button class="btn slim" data-craft-card="${esc(JSON.stringify(g.card))}">Craft</button></div>`).join('')}</div>`;
+}
+function toyChip(k, big) {
+  const t = T[k];
+  return `<button class="toy-chip ${big ? 'big' : ''}" data-unit="${NS + k}"><img alt="" src="${t.img}"><span>${esc(t.n)}</span></button>`;
 }
 
-// the game scatters stickers in the 317 x 230 window (StickerBook / Card.AddSticker); here they share it evenly
-function stickerWindow(stickers) {
-  const W = 317, H = 230;
-  const sizes = stickers.map(s => imgSize(s));
-  const area = sizes.reduce((a, [w, h]) => a + w * h, 0);
-  const k = Math.min(1, Math.sqrt(W * H * 0.55 / area));
-  return stickers.map((s, j) => {
-    const [w, h] = sizes[j];
-    return `<img alt="${s.n}" src="${s.img}" style="width:calc(${(w * k).toFixed(1)}px * var(--s));height:calc(${(h * k).toFixed(1)}px * var(--s))">`;
-  }).join('');
+// ---------------------------------------------------------------- routing: #/decks, #/stickers, #/toys, #/battles, #/craft
+const PAGES = [['decks', 'Decks'], ['stickers', 'Stickers'], ['toys', 'Toys'], ['battles', 'Battles'], ['craft', 'Craft']];
+function route() {
+  const h = decodeURIComponent(location.hash);
+  if (h.startsWith('#c=')) return { page: 'craft', arg: [h.slice(3)] };   // v1 share links
+  const [page, ...arg] = h.replace(/^#\/?/, '').split('/');
+  return { page: PAGES.some(p => p[0] === page) ? page : 'decks', arg };
 }
-const SIZE = {};
-function imgSize(s) {
-  if (SIZE[s.id]) return SIZE[s.id];
-  const im = new Image();
-  im.onload = () => { SIZE[s.id] = [im.naturalWidth, im.naturalHeight]; scheduleRender(); };
-  im.src = s.img;
-  return [160, 150];
+function go(hash) {
+  closeAllSheets();
+  if (location.hash === hash) render(); else location.hash = hash;
 }
-let pending = false;
-function scheduleRender() {
-  if (pending) return;
-  pending = true;
-  requestAnimationFrame(() => { pending = false; renderCard(); });
+window.addEventListener('hashchange', () => { closeAllSheets(); render(true); });
+
+function render(nav) {
+  const r = route();
+  $('#nav').innerHTML = PAGES.map(([id, label]) =>
+    `<button data-go="#/${id}" aria-current="${r.page === id ? 'page' : 'false'}">${label}</button>`).join('');
+  const html = { decks: pageDecks, stickers: pageStickers, toys: pageToys, battles: pageBattles, craft: pageCraft }[r.page](r.arg);
+  const keep = window.scrollY;
+  $('#main').className = 'page-' + r.page;
+  $('#main').innerHTML = html;
+  const key = r.page + '/' + (r.arg[0] === 'opp' ? r.arg[1] : r.page === 'battles' ? r.arg[0] || '' : '');
+  window.scrollTo(0, nav && key !== renderedPage ? 0 : keep);
+  renderedPage = key;
+  if (r.page === 'stickers') renderBook();
+}
+let renderedPage = '';
+
+// ---------------------------------------------------------------- page: starter decks (landing)
+function pageDecks(arg) {
+  const sel = D.starters.find(p => p.id === arg[0]) || D.starters.find(p => p.id === store.get('deck')) || D.starters[0];
+  store.set('deck', sel.id);
+  if (!window.MCB_DECKS) loadDecks().then(() => render());
+  const toy = T[sel.toy];
+  const dc = deckCount(sel.deck);
+  const groups = window.MCB_DECKS ? deckGroups(sel.deck) : [];
+  const ex = (window.MCB_DECKS || {})[sel.deck] || [];
+  const unlock = unlockText(sel.ul);
+  return `
+  <div class="pack-grid" role="radiogroup" aria-label="Starter decks">
+    ${D.starters.map(p => `<button class="pack" role="radio" aria-checked="${p === sel}" data-pack="${p.id}">
+      <span class="pack-icon"><img class="deck" alt="" src="${p.deckImg}">
+        <img class="st" alt="" src="${p.stImg}"></span><span class="nm">${esc(p.n)}</span></button>`).join('')}
+  </div>
+  <section class="pack-info">
+    <div class="notepad" style="background-image:url('${D.starterUi.notepad}')">
+      <div class="blurb">${esc(sel.d)}</div>
+      <ul class="rows">
+        <li>${dc.cards || 10} cards${dc.stickers ? ` · ${dc.stickers} stickers` : ''}</li>
+        <li>${esc(toy.n)}</li>
+        <li>${sel.coins} coins</li>
+        <li>${unlock ? 'Unlock: ' + unlock : 'Unlocked from the start'}</li>
+      </ul>
+    </div>
+    <div class="stack">
+      ${[0, 1, 2].map(k => `<img class="back b${k}" alt="" src="${D.starterUi.cardBack}">`).join('')}
+      ${ex[1] ? `<div class="ex ex2">${cardHtml(parseCard(ex[1]))}</div>` : ''}
+      ${ex[0] ? `<div class="ex ex1">${cardHtml(parseCard(ex[0]))}</div>` : ''}
+      <button class="toy" data-unit="${NS + sel.toy}" aria-label="${esc(toy.n)}"><img alt="" src="${toy.img}"></button>
+    </div>
+  </section>
+  <section class="full-deck">
+    <h2>${esc(sel.n)} deck</h2>
+    <div class="toy-line">${toyChip(sel.toy, true)}<div class="tip slim">${rich(toy.t)}</div></div>
+    ${window.MCB_DECKS ? deckGridHtml(sel.deck) : '<p class="note">Loading deck…</p>'}
+    ${groups.length ? deckSynergyHtml(groups, sel.toy) : ''}
+  </section>`;
+}
+// stickers in the deck that feed each other (and the toy)
+function deckSynergyHtml(groups, toyK) {
+  const units = new Set();
+  for (const g of groups) for (const x of g.card.stickers) units.add(x.i);
+  if (toyK !== undefined) units.add(NS + toyK);
+  const pairs = new Map();
+  for (const a of units) for (const [b, ch] of OUT.get(a) || []) {
+    if (a === b || !units.has(b)) continue;
+    const k = a + ':' + b;
+    if (!pairs.has(k)) pairs.set(k, new Set());
+    pairs.get(k).add(D.channels[ch]);
+  }
+  if (!pairs.size) return '';
+  const rows = [...pairs].map(([k, via]) => {
+    const [a, b] = k.split(':').map(Number);
+    return `<li>${unitLink(a)} feeds ${unitLink(b)} <span class="via">(${[...via].join(', ')})</span></li>`;
+  });
+  return `<h2>Synergies in this deck</h2><ul class="syn">${rows.join('')}</ul>`;
+}
+function unitName(u) { return u < NS ? S[u].n : T[u - NS].n; }
+function unitImg(u) { return u < NS ? S[u].img : T[u - NS].img; }
+function unitLink(u) { return `<button class="ulink" data-unit="${u}">${esc(unitName(u))}</button>`; }
+
+// ---------------------------------------------------------------- page: sticker book
+const book = { q: '', cat: '', rar: '' };
+function pageStickers() {
+  return `
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Search stickers or effect text" value="${esc(book.q)}">
+    <div class="seg" role="radiogroup" aria-label="Rarity">${[['', 'All'], ['C', 'Common'], ['R', 'Rare'], ['L', 'Legendary']].map(([r, l]) =>
+      `<button role="radio" data-rar="${r}" aria-checked="${book.rar === r}">${l}</button>`).join('')}</div>
+    <button class="btn slim" data-sheet="drops">When stickers drop</button>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Category">
+    ${[['', 'All'], ...CATS.map(c => [c, catName(c)])].map(([c, l]) =>
+      `<button role="tab" data-cat="${c}" aria-selected="${book.cat === c}">${esc(l)}</button>`).join('')}
+  </div>
+  <div class="book" id="book"></div>`;
+}
+function renderBook() {
+  const el = $('#book');
+  if (!el) return;
+  const q = book.q.trim().toLowerCase();
+  const list = S.map((s, i) => [s, i]).filter(([s]) =>
+    (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar) &&
+    (!q || s.n.toLowerCase().includes(q) || plain(stickerText(s)).includes(q)));
+  el.innerHTML = list.length ? list.map(([s, i]) => `<button class="r-${s.r}" data-unit="${i}" title="${esc(s.n)}">
+    <img loading="lazy" alt="" src="${s.img}"><span>${esc(s.n)}</span></button>`).join('')
+    : '<p class="note">No stickers match.</p>';
 }
 
-function renderBelow() {
-  const ls = lines();
+// ---------------------------------------------------------------- page: toys
+const toyF = { rar: '' };
+function pageToys() {
+  const list = T.map((t, k) => [t, k]).filter(([t]) => !toyF.rar || t.r === toyF.rar);
+  return `
+  <div class="toolbar">
+    <div class="seg" role="radiogroup" aria-label="Rarity">${[['', 'All'], ['C', 'Common'], ['R', 'Rare'], ['L', 'Legendary']].map(([r, l]) =>
+      `<button role="radio" data-toyrar="${r}" aria-checked="${toyF.rar === r}">${l}</button>`).join('')}</div>
+  </div>
+  <div class="toy-list">${list.map(([t, k]) => `<button class="toy-row r-${t.r}" data-unit="${NS + k}">
+    <img loading="lazy" alt="" src="${t.img}"><span class="txt"><span class="nm">${esc(t.n)}</span>${rich(t.t)}</span></button>`).join('')}</div>`;
+}
+
+// ---------------------------------------------------------------- page: battles and activities
+const BTABS = [['activities', 'Activities'], ['daily', 'Daily battles'], ['elite', 'Super battles'],
+  ['bosses', 'Week bosses'], ['challenge', 'Challenge bosses']];
+const SEC_TAB = { daily: 'daily', story: 'daily', elite: 'elite', w1: 'bosses', w2: 'bosses', w3: 'bosses', challenge: 'challenge' };
+const BOSS_HEAD = { w1: 'Week 1 boss · day 5', w2: 'Week 2 boss · day 12',
+  w3: 'Tournament · day 19 (two of these four, then Leonardo)' };
+function pageBattles(arg) {
+  if (arg[0] === 'opp') return pageOpponent(arg[1], arg[2]);
+  const tab = BTABS.some(t => t[0] === arg[0]) ? arg[0] : 'activities';
+  const tabs = `<div class="tabs" role="tablist">${BTABS.map(([id, l]) =>
+    `<button role="tab" data-go="#/battles/${id}" aria-selected="${tab === id}">${l}</button>`).join('')}</div>`;
+  if (tab === 'activities') return tabs + activitiesHtml();
+  const opps = D.opponents.filter(o => o.sec.some(s => SEC_TAB[s] === tab));
+  if (tab === 'bosses') {
+    return tabs + ['w1', 'w2', 'w3'].map(w => `<h2>${BOSS_HEAD[w]}</h2>${oppGrid(opps.filter(o => o.sec.includes(w))
+      .sort((a, b) => (a.id === 'Boss3') - (b.id === 'Boss3')))}`).join('');
+  }
+  return tabs + oppGrid(opps);
+}
+function oppGrid(opps) {
+  return `<div class="opp-grid">${opps.map(o => `<button class="opp" data-go="#/battles/opp/${o.id}">
+    <img alt="" src="${o.img}"><b>${esc(o.n)}</b>${o.ul ? '<span class="lock">locked at first</span>' : ''}</button>`).join('')}</div>`;
+}
+function activitiesHtml() {
+  const cols = [['1', 'Day 1'], ['2', 'Day 2'], ['3', 'Day 3'], ['4', 'Day 4'], ['8', 'Week 2'], ['15', 'Week 3']];
+  return `<p class="lead">Each day you pick one of two calendars: a card battle plus three activity slots. Chance for each slot, with everything unlocked:</p>
+  <div class="acts">${D.activities.map(a => `<div class="act">
+    <img alt="" src="${a.img}">
+    <div class="body"><b>${esc(a.n)}</b><div class="dim">${esc(a.note)}${a.limit ? ` Max ${a.limit} per run.` : ''}</div>
+      ${a.ul ? `<div class="dim">Unlock: ${unlockText(a.ul, true)}</div>` : ''}
+      <div class="odds">${cols.map(([d, l]) => `<span><i>${l}</i>${a.w[d] ? pct(a.w[d], D.actTotals[d]) : '–'}</span>`).join('')}</div></div>
+  </div>`).join('')}</div>`;
+}
+const DIFF_NAME = { R: 'Relaxed', N: 'Normal', H: 'Hard' };
+function pageOpponent(id, key) {
+  const o = D.opponents.find(x => x.id === id);
+  if (!o) return '<p class="note">Unknown opponent.</p>';
+  if (!window.MCB_DECKS) loadDecks().then(() => render());
+  const keys = Object.keys(o.rows);
+  const days = [...new Set(keys.map(k => k.slice(1)))].sort((a, b) => a - b);
+  const diffs = ['R', 'N', 'H'].filter(d => keys.some(k => k[0] === d));
+  let cur = keys.includes(key) ? key : (keys.includes('N' + days[0]) ? 'N' + days[0] : keys[0]);
+  const [deck, toys] = o.rows[cur];
+  const d = cur[0], day = cur.slice(1);
+  const back = BTABS.find(t => t[0] === SEC_TAB[o.sec[0]]);
+  const sec = o.sec[0];
+  const favBase = (D.fav[sec] || {})[day] || (D.fav[sec] || {})[''];
+  // Game.cs:1841-1849: fav cap x 0.8 / 0.9 / 1.0 by difficulty
+  const fav = favBase ? Math.floor(favBase * { R: 0.8, N: 0.9, H: 1 }[d]) : sec === 'challenge' ? 1000 : null;
+  return `
+  <button class="back-link" data-go="#/battles/${back[0]}">‹ ${back[1]}</button>
+  <section class="opp-head">
+    <img alt="" src="${o.img}">
+    <div><h2>${esc(o.n)}</h2>${o.n.includes(o.who) ? '' : `<div class="dim">${esc(o.who)}</div>`}
+      ${o.rule ? `<div class="note">${rich(o.rule)}</div>` : ''}
+      ${o.ul ? `<div class="dim">Shows up after: ${unlockText(o.ul)}</div>` : ''}</div>
+  </section>
+  ${diffs.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Difficulty">${diffs.map(x =>
+    `<button role="radio" data-go="#/battles/opp/${o.id}/${x + (keys.includes(x + day) ? day : days[0])}" aria-checked="${x === d}">${DIFF_NAME[x]}</button>`).join('')}</div>` : ''}
+  ${days.length > 1 ? `<div class="tabs days">${days.map(x =>
+    `<button data-go="#/battles/opp/${o.id}/${d + x}" aria-selected="${x === day}">Day ${x}</button>`).join('')}</div>` : ''}
+  <div class="opp-meta">${deckCount(deck).cards} cards · ${deckCount(deck).stickers} stickers${fav ? ` · fav cap ${fav}` : ''}</div>
+  ${toys.length ? `<div class="toy-row-wrap">${toys.map(k => toyChip(k)).join('')}</div>` : ''}
+  ${deckGridHtml(deck)}
+  ${window.MCB_DECKS ? deckSynergyHtml(deckGroups(deck)) : ''}`;
+}
+
+// ---------------------------------------------------------------- page: card crafter
+const store = {
+  get(k) { try { return localStorage.getItem('mcb.' + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('mcb.' + k, v); } catch (e) { /* private mode */ } },
+};
+const state = loadCraft() || { base: 'Blue', stickers: [], order: [] };
+function encode() {
+  return [state.base, state.stickers.map(x => S[x.i].id + (x.f ? '.' + x.f : '')).join(','), state.order.join(',')].join('|');
+}
+function decode(str) {
+  const [base, st, ord] = (str || '').split('|');
+  if (!D.bases.some(b => b.id === base)) return null;
+  const stickers = (st || '').split(',').filter(Boolean).map(t => {
+    const [id, f] = t.split('.');
+    return BY_ID[id] === undefined ? null : { i: BY_ID[id], f: FIN.includes(f) && f !== 'none' ? f : undefined };
+  }).filter(Boolean);
+  return { base, stickers, order: (ord || '').split(',').filter(Boolean) };
+}
+function loadCraft() {
+  const r = route();
+  if (r.page === 'craft' && r.arg[0]) { const s = decode(r.arg.join('/')); if (s) return s; }
+  return decode(store.get('card'));
+}
+function saveCraft() {
+  const enc = encode();
+  store.set('card', enc);
+  if (route().page === 'craft') history.replaceState(history.state, '', state.stickers.length ? '#/craft/' + encodeURIComponent(enc) : '#/craft');
+}
+function craftLines() {
+  const r = linesOf(state.stickers, state.order);
+  state.order = r.order;
+  return r.ls;
+}
+function pageCraft() {
+  const ls = craftLines();
+  saveCraft();
+  return `
+  <div class="craft-top"><div id="bases" role="radiogroup" aria-label="Card">${D.bases.map(b =>
+    `<button class="swatch" role="radio" aria-checked="${b.id === state.base}" aria-label="${b.id}" data-base="${b.id}" style="background:${b.face}"></button>`).join('')}</div></div>
+  <div class="craft">
+    <section id="card-wrap">${cardHtml(state, { empty: 'Add stickers to craft your card', lineAttr: l => `data-line="${l.sc}"` })}</section>
+    <div id="actions"><button class="btn" data-go="#/stickers">Add sticker</button><button class="btn slim" id="clear">Clear</button></div>
+    <section id="below">${craftBelow(ls)}</section>
+  </div>`;
+}
+function craftBelow(ls) {
   const parts = [];
-  if (FEATURES.synergy && ls.length > 1) parts.push(synergyHtml(ls));
+  if (FEATURES.synergy && ls.length > 1) parts.push(cardSynergyHtml(ls));
   if (FEATURES.keywordTips) {
     const kws = [...new Set(ls.flatMap(l => l.s.kw))];
-    if (kws.length) parts.push(`<div style="display:grid;gap:12px">${kws.map(tipHtml).join('')}</div>`);
+    if (kws.length) parts.push(`<div class="tips">${kws.map(tipHtml).join('')}</div>`);
   }
-  $('#below').innerHTML = parts.join('');
+  return parts.join('');
 }
-
 function tipHtml(k) {
   const t = D.keywords[k];
   if (!t) return '';
   return `<div class="tip"><img class="star" alt="" src="${D.ui.star}"><h3>${rich(t.t || k)}</h3>${rich(t.d || '')}</div>`;
 }
-
-// links between stickers on the card (synergy graph, ../_mcb_extract/data/graph_links.json)
-const OUT = new Map();
-for (const [a, b, ch] of D.links) {
-  if (!OUT.has(a)) OUT.set(a, []);
-  OUT.get(a).push([b, ch]);
-}
-const AGAINST = new Set(D.against.map(([a, b]) => a + ':' + b));
-function synergyHtml(ls) {
+function cardSynergyHtml(ls) {
   const rows = [];
   for (const A of ls) for (const B of ls) {
     if (A === B) continue;
     const ia = BY_ID[A.s.id], ib = BY_ID[B.s.id];
     const via = (OUT.get(ia) || []).filter(([b]) => b === ib).map(([, ch]) => D.channels[ch]);
-    if (via.length) rows.push(`<li><b>${A.s.n}</b> feeds <b>${B.s.n}</b> <span class="via">(${[...new Set(via)].join(', ')})</span></li>`);
-    if (AGAINST.has(ia + ':' + ib)) rows.push(`<li class="against"><b>${A.s.n}</b> works against <b>${B.s.n}</b></li>`);
+    if (via.length) rows.push(`<li>${unitLink(ia)} feeds ${unitLink(ib)} <span class="via">(${[...new Set(via)].join(', ')})</span></li>`);
+    if (AGAINST.has(ia + ':' + ib)) rows.push(`<li class="against">${unitLink(ia)} works against ${unitLink(ib)}</li>`);
   }
   return `<div><h2>On this card</h2>${rows.length ? `<ul class="syn">${rows.join('')}</ul>`
     : '<p class="note">No links between these stickers.</p>'}</div>`;
 }
 
-function render() { renderBases(); renderCard(); renderBelow(); save(); }
-
-// ---------------------------------------------------------------- overlays (house style: history-backed layers)
-const roots = { pick: $('#overlay-root'), detail: $('#detail-overlay-root') };
-function openLayer(kind, html) {
-  roots[kind].innerHTML = html;
-  roots[kind].classList.remove('hidden');
-  history.pushState({ layer: kind }, '');
+// ---------------------------------------------------------------- synergy graph (../_mcb_extract/data/graph_links.json)
+// units: stickers 0..NS-1, toys NS.. ; a link a -> b on channel ch = a produces what b reacts to or counts
+const OUT = new Map(), IN = new Map();
+for (const [a, b, ch] of D.links) {
+  if (!OUT.has(a)) OUT.set(a, []);
+  OUT.get(a).push([b, ch]);
+  if (!IN.has(b)) IN.set(b, []);
+  IN.get(b).push([a, ch]);
 }
-function closeLayer(kind) {
-  if (!roots[kind].classList.contains('hidden')) history.back();
+const AGAINST = new Set(D.against.map(([a, b]) => a + ':' + b));
+const AGAINST_OF = new Map();
+for (const [a, b] of D.against) {
+  if (!AGAINST_OF.has(a)) AGAINST_OF.set(a, new Set());
+  AGAINST_OF.get(a).add(b);
+}
+const SHOW = 12;
+function synGroups(list, u, title, open) {
+  const by = new Map();
+  for (const [v, ch] of list || []) {
+    if (v === u) continue;
+    const name = D.channels[ch];
+    if (!by.has(name)) by.set(name, new Set());
+    by.get(name).add(v);
+  }
+  if (!by.size) return '';
+  const groups = [...by].sort((a, b) => a[1].size - b[1].size).map(([name, set]) => {
+    const all = [...set].sort((a, b) => (a >= NS) - (b >= NS) || unitName(a).localeCompare(unitName(b)));
+    const key = title + ':' + name, more = !open.has(key) && all.length > SHOW;
+    return `<div class="syn-grp"><div class="ch">${esc(name)} <span class="dim">${all.length}</span></div>
+      <div class="units">${(more ? all.slice(0, SHOW) : all).map(unitThumb).join('')}
+      ${more ? `<button class="more" data-more="${esc(key)}">+${all.length - SHOW}</button>` : ''}</div></div>`;
+  });
+  return `<h3>${title}</h3>${groups.join('')}`;
+}
+function unitThumb(v) {
+  return `<button class="uthumb ${v >= NS ? 'toy' : ''}" data-unit="${v}" title="${esc(unitName(v))}"><img loading="lazy" alt="" src="${unitImg(v)}"><span>${esc(unitName(v))}</span></button>`;
+}
+function synergyHtml(u, open) {
+  const ag = [...(AGAINST_OF.get(u) || [])];
+  const html = synGroups(OUT.get(u), u, 'Feeds', open) + synGroups(IN.get(u), u, 'Fed by', open) +
+    (ag.length ? `<h3>Works against</h3><div class="units">${ag.map(unitThumb).join('')}</div>` : '');
+  return html ? `<section class="synergy"><h2>Synergies</h2>${html}</section>` : '';
+}
+
+// ---------------------------------------------------------------- sheets (history-backed layer stack)
+const sheets = [];   // [{kind, id, q, open:Set}]
+function openSheet(kind, id) {
+  sheets.push({ kind, id, q: 1, open: new Set() });
+  history.pushState({ sheet: sheets.length }, '');
+  drawSheet(true);
+}
+function closeAllSheets() {
+  sheets.length = 0;
+  drawSheet();
 }
 window.addEventListener('popstate', () => {
-  for (const k of ['detail', 'pick']) {
-    if (!roots[k].classList.contains('hidden')) { roots[k].classList.add('hidden'); roots[k].innerHTML = ''; break; }
-  }
+  if (sheets.length) { sheets.pop(); drawSheet(true); }
 });
-
-const book = { q: '', cat: null, rar: null, scroll: 0 };
-function openBook() {
-  openLayer('pick', `<div class="panel" role="dialog" aria-label="Sticker book">
-    <header><h2>Sticker book</h2><button class="close" data-close="pick" aria-label="Close">&#10005;</button></header>
-    <div class="filters"><input type="search" id="q" placeholder="Search stickers or effect text" value="${esc(book.q)}">
-      ${['C', 'R', 'L'].map(r => `<button class="chip" data-rar="${r}" aria-pressed="${book.rar === r}">${{ C: 'Common', R: 'Rare', L: 'Legendary' }[r]}</button>`).join('')}
-      ${CAT_ORDER.map(c => `<button class="chip" data-cat="${c}" aria-pressed="${book.cat === c}">${c}</button>`).join('')}
-    </div>
-    <div class="scroll" id="book-scroll"><div class="book" id="book"></div></div></div>`);
-  renderBook();
-  $('#book-scroll').scrollTop = book.scroll;
+function drawSheet(top) {
+  const root = $('#sheet-root');
+  const s = sheets[sheets.length - 1];
+  if (!s) { root.classList.add('hidden'); root.innerHTML = ''; document.body.classList.remove('sheet-open'); return; }
+  const sc = root.querySelector('.scroll'), keep = !top && sc ? sc.scrollTop : 0;
+  root.innerHTML = `<div class="panel" role="dialog">${sheetHtml(s)}</div>`;
+  root.classList.remove('hidden');
+  document.body.classList.add('sheet-open');
+  root.querySelector('.scroll').scrollTop = keep;
 }
-function plain(t) { return (t || '').replace(/\[[^\]]*\]/g, ' ').toLowerCase(); }
-function renderBook() {
-  const q = book.q.trim().toLowerCase();
-  const on = {};
-  for (const x of state.stickers) on[x.i] = (on[x.i] || 0) + 1;
-  const list = S.map((s, i) => [s, i]).filter(([s]) =>
-    (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar) &&
-    (!q || s.n.toLowerCase().includes(q) || plain(s.t ? s.t[0] : s.tpl).includes(q)));
-  $('#book').innerHTML = list.map(([s, i]) => `<button data-add="${i}" title="${esc(s.n)}">
-    ${on[i] ? `<span class="on">${on[i]}</span>` : ''}<img loading="lazy" alt="" src="${s.img}">${esc(s.n)}</button>`).join('');
+function sheetHead(title, img) {
+  return `<header>${img ? `<img class="head-img" alt="" src="${img}">` : ''}<h2>${title}</h2>
+    <button class="close" data-close aria-label="Close">&#10005;</button></header>`;
+}
+function sheetHtml(s) {
+  if (s.kind === 'unit') return s.id < NS ? stickerSheet(s) : toySheet(s);
+  if (s.kind === 'drops') return dropsSheet();
+  if (s.kind === 'line') return lineSheet(s);
+  return '';
 }
 
-function openDetail(sc) {
-  const l = lines().find(x => x.sc === sc);
-  if (!l) return;
-  openLayer('detail', detailHtml(l));
+const STAGE = ['Early', 'Mid', 'Late'];
+function stickerSheet(st) {
+  const i = st.id, s = S[i];
+  const max = s.t ? s.t.length : 1;
+  const notes = [];
+  if (FEATURES.codeNotes && s.a) notes.push(`<div class="note"><b>${s.a[0] === 'd' ? 'The game text is wrong here' : 'The text leaves out'}:</b> ${esc(s.a[1])}</div>`);
+  if (FEATURES.starValue && s.sv) notes.push(`<div class="note"><b>Stars per play:</b> ${s.sv[1]} with 1 copy, ${s.sv[2]} with 2 (${s.sv[0]})${s.sv[4] ? ' — ' + esc(s.sv[4]) : ''}</div>`);
+  if (s.into) notes.push(`<div class="note"><b>Turns into:</b> ${s.into.map(id => BY_ID[id] !== undefined ? unitLink(BY_ID[id]) : esc(id)).join(', ')}</div>`);
+  if (!s.t) notes.push(`<div class="note">This effect's numbers depend on the battle, so the text shows the game's blanks.</div>`);
+  const [can, factor, mask] = s.dp;
+  const stages = STAGE.filter((x, k) => mask & (1 << k));
+  const odds = D.rarityOdds.Normal[['C', 'R', 'L'].indexOf(s.r)];
+  const drop = !can ? '<li>Never offered as a random reward (made by other stickers or fixed pools only).</li>' : `
+    <li><b>${RAR[s.r]}</b>: ${odds}% of random sticker rolls are ${RAR[s.r]} on Normal (${D.rarityOdds.Relaxed[['C', 'R', 'L'].indexOf(s.r)]}% Relaxed, ${D.rarityOdds.Hard[['C', 'R', 'L'].indexOf(s.r)]}% Hard).</li>
+    <li>Offered in the <b>${stages.length === 3 ? 'whole run' : stages.join(' and ').toLowerCase() + ' run'}</b>${stages.length === 3 ? '' : ' only'}.</li>
+    ${factor !== 1 ? `<li>Drop weight <b>×${factor}</b> compared with other stickers.</li>` : ''}`;
+  const ul = unlockText(s.ul);
+  return `${sheetHead(esc(s.n), s.img)}
+  <div class="scroll">
+    <div class="pills"><span class="pill r-${s.r}">${RAR[s.r]}</span>${s.c.map(c => `<button class="pill" data-catgo="${c}">${esc(catName(c))}</button>`).join('')}
+      <span class="pill dim">${s.cc} candy</span></div>
+    <div class="preview"><div class="line">${max > 1 ? `<span class="copies">x${st.q}</span>` : ''}${rich(stickerText(s, st.q))}</div></div>
+    ${max > 1 ? `<div class="stepper"><button class="btn slim" data-q="-1" ${st.q <= 1 ? 'disabled' : ''}>−</button>
+      <span>${st.q} ${st.q === 1 ? 'copy' : 'copies'} on one card</span><button class="btn slim" data-q="1" ${st.q >= max ? 'disabled' : ''}>+</button></div>` : ''}
+    <button class="btn" data-addcard="${i}">Add to my card</button>
+    ${notes.join('')}
+    <section><h2>When it shows up</h2><ul class="facts">${drop}${ul ? `<li>Unlock: ${ul}</li>` : '<li>Unlocked from the start.</li>'}</ul>
+      <button class="link" data-sheet="drops">How random stickers are picked</button></section>
+    ${FEATURES.synergy ? synergyHtml(i, st.open) : ''}
+    ${FEATURES.keywordTips ? `<div class="tips">${s.kw.map(tipHtml).join('')}</div>` : ''}
+  </div>`;
 }
-function detailHtml(l) {
+function toySheet(st) {
+  const k = st.id - NS, t = T[k];
+  const starters = D.starters.filter(p => p.toy === k);
+  const opps = D.opponents.filter(o => Object.values(o.rows).some(r => r[1].includes(k)));
+  const ul = unlockText(t.ul);
+  return `${sheetHead(esc(t.n), t.img)}
+  <div class="scroll">
+    <div class="pills"><span class="pill r-${t.r}">${RAR[t.r]}</span></div>
+    <div class="tip">${rich(t.t)}</div>
+    ${t.blank ? '<div class="note">The numbers grow during the run, so the text shows the game\'s blanks.</div>' : ''}
+    <ul class="facts">${ul ? `<li>Unlock: ${ul}</li>` : '<li>Unlocked from the start.</li>'}
+      ${starters.length ? `<li>Starter toy of: ${starters.map(p => `<button class="ulink" data-gosheet="#/decks/${p.id}">${esc(p.n)} deck</button>`).join(', ')}</li>` : ''}
+      ${opps.length ? `<li>Carried by: ${opps.map(o => `<button class="ulink" data-gosheet="#/battles/opp/${o.id}">${esc(o.n)}</button>`).join(', ')}</li>` : ''}</ul>
+    ${FEATURES.synergy ? synergyHtml(st.id, st.open) : ''}
+  </div>`;
+}
+// item 7: what decides when a sticker can be offered (02_stickers.md § 8)
+function dropsSheet() {
+  const run = [['1 week', 5], ['2 weeks', 12], ['3 weeks', 19]];
+  const days = (last, lo, hi) => {
+    const d = []; for (let x = 1; x <= last; x++) { const p = x / last; if (p > lo && p <= hi) d.push(x); }
+    return d.length ? (d.length > 1 ? `${d[0]}-${d[d.length - 1]}` : `${d[0]}`) : '–';
+  };
+  const cnt = {};
+  for (const s of S) if (s.dp[0]) for (let k = 0; k < 3; k++) if (s.dp[2] & (1 << k)) cnt[s.r + k] = (cnt[s.r + k] || 0) + 1;
+  return `${sheetHead('When stickers drop')}
+  <div class="scroll">
+    <p class="lead">Yes: rarity sets how often a sticker comes up, and each sticker is also limited to parts of the run.</p>
+    <h3>Rarity of each random sticker</h3>
+    <table class="grid"><thead><tr><th>Difficulty</th><th>Common</th><th>Rare</th><th>Legendary</th></tr></thead>
+      <tbody>${Object.entries(D.rarityOdds).map(([d, o]) => `<tr><td>${d}</td>${o.map(x => `<td class="num">${x}%</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <h3>Run stage (day ÷ last day of the run)</h3>
+    <table class="grid"><thead><tr><th>Run length</th><th>Early</th><th>Mid</th><th>Late</th></tr></thead>
+      <tbody>${run.map(([l, last]) => `<tr><td>${l}</td><td class="num">${days(last, 0, 0.33)}</td><td class="num">${days(last, 0.33, 0.66)}</td><td class="num">${days(last, 0.66, 1)}</td></tr>`).join('')}</tbody></table>
+    <h3>Stickers that can drop in each stage</h3>
+    <table class="grid"><thead><tr><th></th><th>Early</th><th>Mid</th><th>Late</th></tr></thead>
+      <tbody>${['C', 'R', 'L'].map(r => `<tr><td>${RAR[r]}</td>${[0, 1, 2].map(k => `<td class="num">${cnt[r + k] || 0}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <details class="explain"><summary>How a random sticker is picked</summary>
+      <ol>
+        <li><b>Rarity</b> is rolled first with the table above. If nothing fits at that rarity, it drops one step (Legendary → Rare → Common).</li>
+        <li><b>Pool</b>: General, your <b>main themes</b> (the 3 themes you own most stickers of), other themes, Candy or Draw. Candy doubles while under 15% of your stickers are candy; Draw doubles while you have fewer draw stickers than a fifth of your card count.</li>
+        <li><b>Sticker</b>: only unlocked stickers that can drop, of that rarity and allowed in the current run stage. Stickers with extra themes outside your main ones are much rarer (one extra theme: 1/8 the weight). Some stickers carry a drop weight such as ×0.5.</li>
+        <li><b>No repeats</b> within one shop, market or reward screen.</li>
+      </ol>
+      <p class="dim">Shops and booster packs with a theme skip step 2. Fixed pools (Animal, Hat and Bird packs, eggs) use their own weights.</p>
+    </details>
+  </div>`;
+}
+// crafter: one effect line (finish per copy, remove, fire order)
+function lineSheet(st) {
+  const l = craftLines().find(x => x.sc === st.id);
+  if (!l) return '';
   const s = l.s;
   const rows = l.items.map(x => {
     const k = state.stickers.indexOf(x);
@@ -253,79 +607,85 @@ function detailHtml(l) {
       <select data-fin="${k}" aria-label="Finish">${FIN.map(f => `<option value="${f}" ${(x.f || 'none') === f ? 'selected' : ''}>${FIN_LABEL[f]}</option>`).join('')}</select>
       <button class="rm" data-rm="${k}" aria-label="Remove">&#10005;</button></div>`;
   }).join('');
-  const notes = [];
-  if (FEATURES.codeNotes && s.a) notes.push(`<div class="note"><b>${s.a[0] === 'd' ? 'The game text is wrong here' : 'The text leaves out'}:</b> ${esc(s.a[1])}</div>`);
-  if (FEATURES.starValue && s.sv) notes.push(`<div class="note"><b>Stars per play:</b> ${s.sv[1]} with 1 copy, ${s.sv[2]} with 2 (${s.sv[0]})${s.sv[4] ? ' — ' + esc(s.sv[4]) : ''}</div>`);
-  if (l.gold) notes.push(`<div class="note"><b>Gold:</b> the whole line runs once more.</div>`);
-  if (s.into) notes.push(`<div class="note"><b>Turns into:</b> ${s.into.map(id => esc(S[BY_ID[id]] ? S[BY_ID[id]].n : id)).join(', ')}</div>`);
-  if (!s.t) notes.push(`<div class="note">This line's numbers depend on the battle, so the text shows the game's blanks.</div>`);
-  return `<div class="panel detail" role="dialog" aria-label="${esc(s.n)}">
-    <header><h2>${esc(s.n)}</h2><button class="close" data-close="detail" aria-label="Close">&#10005;</button></header>
-    <div class="scroll">
-      <div class="preview" style="--face:${base().face};--lip:${base().lip}"><div class="line">${rich(lineText(l))}</div></div>
-      ${movesHtml(l)}
-      ${rows}
-      ${notes.join('')}
-      ${FEATURES.keywordTips ? s.kw.map(tipHtml).join('') : ''}
-    </div></div>`;
-}
-function movesHtml(l) {
   const k = state.order.indexOf(l.sc), n = state.order.length;
-  if (n < 2) return '';
-  return `<div class="moves"><button class="btn slim" data-move="-1" ${k === 0 ? 'disabled' : ''}>Fire earlier</button>
-    <button class="btn slim" data-move="1" ${k === n - 1 ? 'disabled' : ''}>Fire later</button></div>`;
-}
-function refreshDetail(sc) {
-  const l = lines().find(x => x.sc === sc);
-  const r = roots.detail;
-  if (!l) { closeLayer('detail'); return; }
-  const sc0 = r.querySelector('.scroll'), keep = sc0 ? sc0.scrollTop : 0;
-  r.innerHTML = detailHtml(l);
-  r.querySelector('.scroll').scrollTop = keep;
+  const b = D.bases.find(x => x.id === state.base);
+  return `${sheetHead(esc(s.n), s.img)}
+  <div class="scroll">
+    <div class="preview" style="--face:${b.face};--lip:${b.lip}"><div class="line">${rich(stickerText(s, l.q))}</div></div>
+    ${n > 1 ? `<div class="moves"><button class="btn slim" data-move="-1" ${k === 0 ? 'disabled' : ''}>Fire earlier</button>
+      <button class="btn slim" data-move="1" ${k === n - 1 ? 'disabled' : ''}>Fire later</button></div>` : ''}
+    ${rows}
+    ${l.gold ? '<div class="note"><b>Gold:</b> the whole line runs once more.</div>' : ''}
+    <button class="link" data-unit="${BY_ID[s.id]}">Sticker details and synergies</button>
+  </div>`;
 }
 
 // ---------------------------------------------------------------- events (delegated)
-let detailOf = null;
+let toastTimer = null;
+function toast(html) {
+  const el = $('#toast');
+  el.innerHTML = html;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+function rerenderCraft() { if (route().page === 'craft') render(); else saveCraft(); }
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, .line, [data-close]');
-  if (!t) {
-    for (const k of ['detail', 'pick']) if (e.target === roots[k]) closeLayer(k);
+  const t = e.target.closest('button, .line, summary, a');
+  if (!t) { if (e.target.id === 'sheet-root') history.back(); return; }
+  const top = sheets[sheets.length - 1];
+  const ds = t.dataset;
+  if (ds.close !== undefined) { history.back(); return; }
+  if (ds.go) { go(ds.go); return; }
+  if (ds.gosheet) { go(ds.gosheet); return; }
+  if (ds.pack) { history.replaceState(history.state, '', '#/decks/' + ds.pack); render(); return; }
+  if (ds.unit !== undefined) { openSheet('unit', +ds.unit); return; }
+  if (ds.sticker !== undefined) { openSheet('unit', +ds.sticker); return; }
+  if (ds.sheet) { openSheet(ds.sheet); return; }
+  if (ds.more && top) { top.open.add(ds.more); drawSheet(); return; }
+  if (ds.q && top) { top.q = Math.max(1, top.q + +ds.q); drawSheet(); return; }
+  if (ds.catgo !== undefined) { book.cat = ds.catgo; book.rar = ''; go('#/stickers'); return; }
+  if (ds.rar !== undefined) { book.rar = ds.rar; render(); return; }
+  if (ds.cat !== undefined) { book.cat = ds.cat; render(); return; }
+  if (ds.toyrar !== undefined) { toyF.rar = ds.toyrar; render(); return; }
+  if (ds.addcard !== undefined) {
+    state.stickers.push({ i: +ds.addcard });
+    saveCraft();
+    toast(`Added <b>${esc(S[+ds.addcard].n)}</b> · ${state.stickers.length} on your card <button class="link" data-go="#/craft">Open card</button>`);
     return;
   }
-  if (t.dataset.base) { state.base = t.dataset.base; render(); return; }
-  if (t.id === 'add') { openBook(); return; }
-  if (t.id === 'clear') { state.stickers = []; state.order = []; render(); return; }
-  if (t.dataset.close) { closeLayer(t.dataset.close); return; }
-  if (t.dataset.rar) { book.rar = book.rar === t.dataset.rar ? null : t.dataset.rar; markChips(); renderBook(); return; }
-  if (t.dataset.cat) { book.cat = book.cat === t.dataset.cat ? null : t.dataset.cat; markChips(); renderBook(); return; }
-  if (t.dataset.add !== undefined) { state.stickers.push({ i: +t.dataset.add }); render(); renderBook(); return; }
-  if (t.dataset.move) {
-    const sc = detailOf, k = state.order.indexOf(sc), j = k + +t.dataset.move;
+  if (ds.craftCard) {
+    const c = JSON.parse(ds.craftCard);
+    state.base = c.base; state.stickers = c.stickers; state.order = [];
+    go('#/craft');
+    return;
+  }
+  if (ds.base) { state.base = ds.base; rerenderCraft(); return; }
+  if (t.id === 'clear') { state.stickers = []; state.order = []; rerenderCraft(); return; }
+  if (ds.line) { openSheet('line', ds.line); return; }
+  if (ds.move && top) {
+    const sc = top.id, k = state.order.indexOf(sc), j = k + +ds.move;
     if (j >= 0 && j < state.order.length) {
       [state.order[k], state.order[j]] = [state.order[j], state.order[k]];
-      render(); refreshDetail(sc);
+      rerenderCraft(); drawSheet();
     }
     return;
   }
-  if (t.dataset.rm !== undefined) { state.stickers.splice(+t.dataset.rm, 1); render(); refreshDetail(detailOf); return; }
-  if (t.classList.contains('line') && t.dataset.line) { detailOf = t.dataset.line; openDetail(detailOf); }
+  if (ds.rm !== undefined) {
+    state.stickers.splice(+ds.rm, 1);
+    rerenderCraft();
+    if (!state.stickers.some(x => S[x.i].sc === top.id)) history.back(); else drawSheet();
+  }
 });
 document.addEventListener('change', e => {
   if (e.target.dataset.fin !== undefined) {
     const x = state.stickers[+e.target.dataset.fin];
     x.f = e.target.value === 'none' ? undefined : e.target.value;
-    render(); refreshDetail(detailOf);
+    rerenderCraft(); drawSheet();
   }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'q') { book.q = e.target.value; renderBook(); }
 });
-document.addEventListener('scroll', e => {
-  if (e.target.id === 'book-scroll') book.scroll = e.target.scrollTop;
-}, true);
-function markChips() {
-  document.querySelectorAll('[data-rar]').forEach(c => c.setAttribute('aria-pressed', book.rar === c.dataset.rar));
-  document.querySelectorAll('[data-cat]').forEach(c => c.setAttribute('aria-pressed', book.cat === c.dataset.cat));
-}
 
 render();

@@ -1,12 +1,11 @@
-# My Card Is Better Than Your Card! Companion: card crafter
+# My Card Is Better Than Your Card! Companion: build prep and synergies
 
-A card crafter for **My Card Is Better Than Your Card!** that rebuilds the game's own card: pick a card base, add
-stickers from the sticker book, and read the card exactly as the game would print it. Stickers of the same kind merge
-into one effect line whose numbers grow with copies (Holographic copies count twice), lines fire top to bottom in the
-order you set, the candy badge shows the card's cost, and keyword bubbles explain the terms. Tap a line for its
-stickers (finish per copy, remove, fire earlier / later), notes where the game's text and code disagree, star value
-and what it hatches into. Links between stickers on the card come from the synergy graph. Static HTML/CSS/JS; the
-card is saved in the URL (`#c=`) and localStorage.
+A companion for **My Card Is Better Than Your Card!** for preparing a run: pick a starter deck and see its blurb,
+card stack, toy and full deck; browse the sticker book by category and open any sticker for its effect, when it can
+drop (rarity, run stage, unlock) and its synergies (what it feeds, what feeds it, what it works against, from the
+synergy graph); browse toys; and look up every daily activity's odds and every opponent's deck by difficulty and day
+(daily and super battles, week bosses, tournament, challenge bosses). The card crafter rebuilds the game's card to
+test a combination. Static HTML/CSS/JS; hash routes, crafter card in the URL (`#/craft/...`) and localStorage.
 
 ## Build
 ```sh
@@ -20,8 +19,9 @@ there first: `../_mcb_extract/tools/build_graph.cmd`. Preview: `python ../tools/
 ```
 index.html  styles.css  app.js     # the app (app.js holds FEATURES)
 data/data.js                       # GENERATED: window.MCB
+data/decks.js                      # GENERATED: window.MCB_DECKS (all deck lists, loaded on demand)
 data/provenance.json               # GENERATED: shipped asset -> source file in the extract
-assets/{stickers,icons,card,ui,fonts}/   # GENERATED from game files
+assets/{stickers,toys,icons,card,ui,starter,portraits,events,fonts}/   # GENERATED from game files
 tools/build_data.py
 ```
 
