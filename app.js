@@ -529,7 +529,7 @@ function stickerSheet(st) {
   const max = s.t ? s.t.length : 1;
   const notes = [];
   if (FEATURES.codeNotes && s.a) notes.push(`<div class="note"><b>${s.a[0] === 'd' ? 'The game text is wrong here' : 'The text leaves out'}:</b> ${esc(s.a[1])}</div>`);
-  if (FEATURES.starValue && s.sv) notes.push(`<div class="note"><b>Stars per play:</b> ${s.sv[1]} with 1 copy, ${s.sv[2]} with 2 (${s.sv[0]})${s.sv[4] ? ' — ' + esc(s.sv[4]) : ''}</div>`);
+  if (FEATURES.starValue && s.sv) notes.push(starValueHtml(s.sv));
   if (s.into) notes.push(`<div class="note"><b>Turns into:</b> ${s.into.map(id => BY_ID[id] !== undefined ? unitLink(BY_ID[id]) : esc(id)).join(', ')}</div>`);
   if (!s.t) notes.push(`<div class="note">This effect's numbers depend on the battle, so the text shows the game's blanks.</div>`);
   const [can, factor, mask] = s.dp;
@@ -555,6 +555,25 @@ function stickerSheet(st) {
     ${FEATURES.synergy ? synergyHtml(i, st.open) : ''}
     ${FEATURES.keywordTips ? `<div class="tips">${s.kw.map(tipHtml).join('')}</div>` : ''}
   </div>`;
+}
+// stars one play gives (../_mcb_extract/tools/star_value.py, evaluated from each script's own AddFav expression)
+const n2 = v => Number.isInteger(v) ? String(v) : String(+v.toFixed(2));
+function starValueHtml(sv) {
+  const [kind, one, two, , note, slots] = sv;
+  const pair = two != null ? ` · ${n2(two)} with a Holo copy` : "";
+  let body;
+  if (kind === 'fixed') body = `<b>${n2(one)}</b> every play${pair}.`;
+  else if (kind === 'round') body = `<b>${n2(one)}</b> on average per play (${esc(note)})${pair}.`;
+  else if (kind === 'chance') body = one != null ? `<b>${n2(one)}</b> on average per play (${esc(note)})${pair}.` : esc(note) + '.';
+  else if (kind === 'condition') body = `<b>${n2(one)}</b> per play ${esc(note)}${pair}.`;
+  else if (kind === 'slot' && slots) {
+    const [by, q1, q2] = slots, best = q1.indexOf(Math.max(...q1));
+    body = `Depends on how many effect lines are ${by} it on the card. Average per play:
+      <table class="grid slots"><thead><tr><th>Lines ${by}</th>${q1.map((v, k) => `<th class="num">${k}</th>`).join('')}</tr></thead>
+      <tbody><tr><td>1 copy</td>${q1.map((v, k) => `<td class="num${k === best ? ' best' : ''}">${n2(v)}</td>`).join('')}</tr>
+      <tr><td>Holo copy</td>${q2.map(v => `<td class="num">${n2(v)}</td>`).join('')}</tr></tbody></table>`;
+  } else body = esc(note.replace(/^stars without playing: /, 'Not from playing it: ')) + '.';
+  return `<div class="note"><b>Stars:</b> ${body}</div>`;
 }
 function toySheet(st) {
   const k = st.id - NS, t = T[k];

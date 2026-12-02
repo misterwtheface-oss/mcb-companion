@@ -158,6 +158,11 @@ for s in STK:
     if st and st.get('kind') != 'none':
         rec['sv'] = [st.get('kind'), st.get('stars_1'), st.get('stars_holo2'), st.get('stars_per_candy'),
                      st.get('note') or '']
+        sl = st.get('slots')
+        if sl and sl.get('by') in ('above', 'below'):
+            rec['sv'].append([sl['by'], sl['q1'], sl['q2']])   # expected stars per position 0-7 (star_value.py)
+        elif sl:
+            errors.append(f'sticker {s["id"]}: star slots by {sl.get("by")} not shown by the app')
     if s['turns_into'] and s['turns_into']['stickers']:
         rec['into'] = s['turns_into']['stickers']
     for txt in rec.get('t', []) + [rec.get('tpl', '')]:

@@ -24,6 +24,9 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
 - 2026-12-01: art variants merged: Bug 1-4, Candy 1-3, Clue 1-3 (same script, identical rows apart from art) are one
   sticker in the book, synergy lists and drop counts; the sheet shows the art versions. Cards keep each sticker's own
   art. Other numbered pairs (Bug Fish 2, Star 1/2 ...) have different effects and stay separate.
+- 2026-12-01: star values in plain words per kind (every play / average / when a condition holds / not from playing);
+  position-dependent stickers (Goal stickers, Knight ...) show average stars per number of lines above or below
+  instead of one best-spot number.
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.

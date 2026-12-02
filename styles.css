@@ -285,6 +285,9 @@ button.pill { cursor: pointer; }
 table.grid { border-collapse: collapse; font-size: 14px; }
 table.grid th, table.grid td { padding: 4px 10px; border-bottom: 1px solid rgba(255,255,255,.15); text-align: left; }
 table.grid td.num { text-align: right; font-weight: 800; }
+.note table.slots { margin-top: 6px; font-size: 12.5px; width: 100%; }
+.note table.slots th, .note table.slots td { padding: 3px 4px; }
+.note table.slots td.best { color: var(--keyword); }
 .explain summary { cursor: pointer; font-weight: 800; color: var(--keyword); }
 .explain ol { padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.4; font-weight: 500; }
 .explain b { font-weight: 800; }
