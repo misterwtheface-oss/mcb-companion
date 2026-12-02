@@ -31,6 +31,8 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   game wording and icons, "from the code" tag) for what the effect text hides (goal chance per line, triangular
   growth, tokens counted from every side, copy scaling the text gets wrong, hidden conditions). Shown on the sticker
   sheet and under the crafted card. Source: ../_mcb_extract/data/sticker_tips.json (code-cited).
+- 2026-12-01: goal pass: every goal sticker now carries its chance drop per line (8 more tooltips, incl. Monster
+  Truck's two rolls and Foam Hand / Football Hat's Hold bonus that never resets). 111 tooltips on 95 stickers.
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.
