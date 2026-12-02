@@ -602,6 +602,50 @@ with open(os.path.join(APP, 'data', 'decks.js'), 'w', encoding='utf-8', newline=
     f.write(decks_js)   # card = "<base index>:<sticker index>[h|g|w],..."
 with open(os.path.join(APP, 'data', 'data.js'), 'w', encoding='utf-8', newline='\n') as f:
     f.write('window.MCB=' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
+
+# Installable app (PWA tier 2, user 2026-12-02): the game's title logo (MyCard_Logo.png, downscale only, Lanczos) on
+# the app's --bg field -> assets/app/*.png + manifest.webmanifest. Plain icons fill ~86% of the tile; the maskable one
+# keeps the logo inside the 80% safe circle. A missing logo is an error.
+LOGO = 'Art/Textures/Logo/MyCard_Logo.png'
+BG = (0x2a, 0x1a, 0x6e)
+icon_ver = {}
+if not os.path.isfile(os.path.join(REC, LOGO)):
+    print(f'ERROR app icon: logo missing {LOGO}')
+    if STRICT:
+        sys.exit(1)
+else:
+    logo = Image.open(os.path.join(REC, LOGO)).convert('RGBA')
+    logo = logo.crop(logo.getbbox())
+    os.makedirs(os.path.join(APP, 'assets', 'app'), exist_ok=True)
+    for fn, fill, px in (('icon-192.png', 0.86, 192), ('icon-512.png', 0.86, 512),
+                         ('icon-512-maskable.png', 0.62, 512), ('apple-touch-icon.png', 0.8, 180)):
+        rel = f'assets/app/{fn}'
+        tile = Image.new('RGBA', (px, px), BG + (255,))
+        s = fill * px / max(logo.size)
+        a = logo.resize((round(logo.width * s), round(logo.height * s)), Image.LANCZOS)
+        tile.alpha_composite(a, ((px - a.width) // 2, (px - a.height) // 2))
+        tile.convert('RGB').save(os.path.join(APP, rel), 'PNG', optimize=True)
+        sh.prov[rel] = LOGO
+        icon_ver[fn] = sh.ver(rel)
+    bg = '#%02x%02x%02x' % BG
+    man = {'name': 'My Card Is Better Than Your Card! Companion', 'short_name': 'MCB Companion',
+           'description': 'Starter decks, stickers with their synergies, toys, packs and battles of '
+                          'My Card Is Better Than Your Card!, plus a card crafter.',
+           'start_url': './', 'scope': './', 'display': 'standalone', 'orientation': 'any',
+           'background_color': bg, 'theme_color': bg,
+           'icons': [{'src': icon_ver['icon-192.png'], 'sizes': '192x192', 'type': 'image/png'},
+                     {'src': icon_ver['icon-512.png'], 'sizes': '512x512', 'type': 'image/png'},
+                     {'src': icon_ver['icon-512-maskable.png'], 'sizes': '512x512', 'type': 'image/png',
+                      'purpose': 'maskable'}]}
+    with open(os.path.join(APP, 'manifest.webmanifest'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(man, f, indent=2)
+        f.write('\n')
+# Offline (sw.js): every URL the app can fetch beyond the shell, exactly as requested (with ?v=), so one online visit
+# caches the whole app. The version hashes the stamped URLs, so it also rotates when a file's bytes change.
+urls = sorted(set(walk(out)) | {out['decksJs']})
+with open(os.path.join(APP, 'precache-list.json'), 'w', encoding='utf-8', newline='\n') as f:
+    json.dump({'v': hashlib.md5('\n'.join(urls).encode()).hexdigest()[:8], 'urls': urls}, f, indent=0)
+    f.write('\n')
 sh.write_provenance()
 print(f'starters {len(starters)} | opponents {len(opponents)} | decks {len(deck_out)} | toys {len(toys)} | '
       f'activities {len(activities)} | packs {len(packs)} | achievements {len(achievements)}')

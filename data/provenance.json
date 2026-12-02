@@ -1,4 +1,8 @@
 {
+ "assets/app/apple-touch-icon.png": "Art/Textures/Logo/MyCard_Logo.png",
+ "assets/app/icon-192.png": "Art/Textures/Logo/MyCard_Logo.png",
+ "assets/app/icon-512-maskable.png": "Art/Textures/Logo/MyCard_Logo.png",
+ "assets/app/icon-512.png": "Art/Textures/Logo/MyCard_Logo.png",
  "assets/book/Beach_empty.webp": "../data/renders/collection/Beach_empty.png",
  "assets/book/Cafe_empty.webp": "../data/renders/collection/Cafe_empty.png",
  "assets/book/City_empty.webp": "../data/renders/collection/City_empty.png",

@@ -56,6 +56,7 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   (Godot render of each pack scene: gold title letters, holo ring, shadow, "Guaranteed special sticker"), replacing the
   CSS title. Stickers follow the game's collection book order; picking a book page shows the page as in the game, with
   matching stickers on their spots and the rest as the page's silhouettes (pans sideways on a phone).
+- 2026-12-02: installable app + offline. manifest.webmanifest + icons (the game's title logo, MyCard_Logo.png, on the app's dark purple; built by tools/build_data.py), sw.js (network-first page, cache-first art; the whole app, ~800 files / 14 MB, is fetched in the background after the first online visit, so it then works with no connection). Install: Android Chrome menu > Install app / Add to Home screen; iPhone Safari Share > Add to Home Screen; desktop Chrome/Edge install icon in the address bar. Check: node ../tools/app/pwa_check.mjs . (installable + every main page offline).
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.
