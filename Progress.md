@@ -37,6 +37,13 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   candy" hits `6[icon=candy]`), every copy level's text and the hidden-effect tooltips searched, `{0}` placeholders in
   template-only effects (Ice Cube, Snail, Cow ...) match any number. All words must hit one line; exact phrase hits
   are listed first.
+- 2026-12-01: Packs page (`#/packs`): the 19 booster packs in their game art with the game's title (white on the
+  pack's outline colour, gold outer ring from BoosterPack_Product.tscn). Pack sheet: rarity, price, unlock, guaranteed
+  special (90% Holo / 10% Gold); contents with a chance per sticker slot: Animal / Hat / Bird from their fixed
+  weights, theme packs by difficulty and run stage (forced-theme weights, booster exclusions, rarity drop-down;
+  assumes the sticker's other themes are not your main ones); Play and Collectors described. Where to get it:
+  store shelf, pack picks share, claw machine, the story options that give it. Sticker sheet lists its packs and
+  any "never in this theme pack" exclusion.
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.

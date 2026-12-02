@@ -166,7 +166,7 @@ function toyChip(k, big) {
 }
 
 // ---------------------------------------------------------------- routing: #/decks, #/stickers, #/toys, #/battles, #/craft
-const PAGES = [['decks', 'Decks'], ['stickers', 'Stickers'], ['toys', 'Toys'], ['battles', 'Battles'], ['craft', 'Craft']];
+const PAGES = [['decks', 'Decks'], ['stickers', 'Stickers'], ['packs', 'Packs'], ['toys', 'Toys'], ['battles', 'Battles'], ['craft', 'Craft']];
 function route() {
   const h = decodeURIComponent(location.hash);
   if (h.startsWith('#c=')) return { page: 'craft', arg: [h.slice(3)] };   // v1 share links
@@ -183,7 +183,7 @@ function render(nav) {
   const r = route();
   $('#nav').innerHTML = PAGES.map(([id, label]) =>
     `<button data-go="#/${id}" aria-current="${r.page === id ? 'page' : 'false'}">${label}</button>`).join('');
-  const html = { decks: pageDecks, stickers: pageStickers, toys: pageToys, battles: pageBattles, craft: pageCraft }[r.page](r.arg);
+  const html = { decks: pageDecks, stickers: pageStickers, packs: pagePacks, toys: pageToys, battles: pageBattles, craft: pageCraft }[r.page](r.arg);
   const keep = window.scrollY;
   $('#main').className = 'page-' + r.page;
   $('#main').innerHTML = html;
@@ -317,6 +317,91 @@ function pageToys() {
   </div>
   <div class="toy-list">${list.map(([t, k]) => `<button class="toy-row r-${t.r}" data-unit="${NS + k}">
     <img loading="lazy" alt="" src="${t.img}"><span class="txt"><span class="nm">${esc(t.n)}</span>${rich(t.t)}</span></button>`).join('')}</div>`;
+}
+
+// ---------------------------------------------------------------- page: booster packs (05_run_economy_meta.md § 6.1, § 7.2)
+const P = D.packs;
+// the pack art with its title in the game's stacked labels (BoosterPack_Product.tscn: white on Label2's outline)
+function packArt(p) {
+  return `<span class="pack-art" style="--o1:${p.oc[0]};--o2:${p.oc[1]};--o3:${p.oc[2]}"><img alt="" src="${p.img}">
+    <span class="ttl">${esc(p.n.toUpperCase())}</span></span>`;
+}
+function pagePacks() {
+  return `<p class="lead">Every pack holds ${P[0].count} stickers; the last one is always special: 90% Holo, 10% Gold.</p>
+  <div class="bpack-grid">${P.map((p, k) => `<button class="bpack" data-booster="${k}">${packArt(p)}
+    <span class="meta"><span class="r-${p.r}">${RAR[p.r]}</span> · ${p.price} coins</span></button>`).join('')}</div>`;
+}
+// chance per sticker slot, keyed by sticker index (art variants added onto their first id)
+// pool packs: the pool's own weights (RewardOverlay.cs:471-480). Theme packs: forced theme (RewardFactory.cs:405-416,
+// :615-649): rarity rolled by difficulty, dropping a step when nothing fits; weight floor(1000 / (1 + min(2, b))^3 x drop
+// factor), b = 1 per other theme of the sticker (assumes none of those is one of your 3 main themes)
+function packOdds(p, diff, stage) {
+  const out = new Map();
+  const add = (i, v) => out.set(canon(i), (out.get(canon(i)) || 0) + v);
+  if (p.pool) {
+    const tot = p.pool.reduce((a, [, w]) => a + w, 0);
+    for (const [i, w] of p.pool) add(i, w / tot);
+    return out;
+  }
+  if (!p.theme) return out;
+  const byR = { C: [], R: [], L: [] };
+  S.forEach((s, i) => {
+    const [can, factor, mask] = s.dp;
+    if (!can || !(mask & (1 << stage)) || !s.c.includes(p.theme) || (s.xb || []).includes(p.theme)) return;
+    const w = Math.floor(1000 / Math.pow(1 + Math.min(2, s.c.length - 1), 3) * factor);
+    if (w > 0) byR[s.r].push([i, w]);
+  });
+  const odds = D.rarityOdds[diff];
+  ['C', 'R', 'L'].forEach((r, k) => {
+    let j = k;
+    while (j > 0 && !byR['CRL'[j]].length) j--;
+    const list = byR['CRL'[j]], tot = list.reduce((a, [, w]) => a + w, 0);
+    for (const [i, w] of list) add(i, odds[k] / 100 * w / tot);
+  });
+  return out;
+}
+// which packs a sticker can come out of
+function packsOf(i) {
+  const s = S[i];
+  return P.map((p, k) => [p, k]).filter(([p]) => p.pool ? p.pool.some(([j]) => canon(j) === i)
+    : p.theme ? s.dp[0] && s.c.includes(p.theme) && !(s.xb || []).includes(p.theme) : false);
+}
+function packLink(k) { return `<button class="ulink" data-booster="${k}">${esc(P[k].n)}</button>`; }
+function packSheet(st) {
+  const p = P[st.id];
+  const diff = st.diff || 'Normal', stage = st.stage || 0;
+  const odds = packOdds(p, diff, stage);
+  const rows = [...odds].sort((a, b) => b[1] - a[1]);
+  let body;
+  if (p.src === 'any') body = `<p>Any random sticker, picked the usual way: rarity by difficulty, then General, your main themes, other themes, Candy or Draw.</p>
+    <button class="link" data-sheet="drops">How random stickers are picked</button>`;
+  else if (p.src === 'collectors') body = `<p>Any random sticker, but only <b>Rare</b> or <b>Legendary</b>: Legendary ${D.rarityOdds.Relaxed[2]}% on Relaxed, ${D.rarityOdds.Normal[2]}% on Normal, ${D.rarityOdds.Hard[2]}% on Hard, otherwise Rare.</p>
+    <button class="link" data-sheet="drops">How random stickers are picked</button>`;
+  else {
+    const groups = ['C', 'R', 'L'].map(r => [r, rows.filter(([i]) => S[i].r === r)]).filter(([, l]) => l.length);
+    body = `${p.theme ? `<div class="seg" role="radiogroup" aria-label="Difficulty">${Object.keys(D.rarityOdds).map(d =>
+        `<button role="radio" data-pdiff="${d}" aria-checked="${d === diff}">${d}</button>`).join('')}</div>
+      <div class="tabs days">${STAGE.map((x, k) => `<button data-pstage="${k}" aria-selected="${k === stage}">${x} run</button>`).join('')}</div>` : ''}
+      ${groups.map(([r, l]) => `<h3>${RAR[r]} <span class="dim">${pct(l.reduce((a, [, v]) => a + v, 0), 1)} of slots</span></h3>
+        <div class="units">${l.map(([i, v]) => unitThumb(i, pct(v, 1))).join('')}</div>`).join('')}
+      <p class="dim">Chance for each sticker slot${p.theme ? `, with everything unlocked. Stickers that also carry another theme are 8 times rarer, less if that theme is one of your main ones` : `, from the pack's own list (it can repeat a sticker)`}.</p>`;
+  }
+  const same = P.filter(x => x.r === p.r).length;
+  const wTot = P.reduce((a, x) => a + x.w, 0);
+  const get = [`<b>Booster pack store</b>: ${p.price} coins, ${p.stock} in stock. Each of its 3 shelf slots is a ${RAR[p.r]} pack ${D.rarityOdds.Normal['CRL'.indexOf(p.r)]}% of the time on Normal, split between ${same} ${RAR[p.r]} pack${same > 1 ? 's' : ''}.`,
+    `<b>Pack picks</b> (week 1 and 2 boss reward, Water fight, Bike race, Party stories): ${pct(p.w, wTot)} of the packs offered.`,
+    `<b>Claw machine</b>: 30% of its prizes are packs, rolled like the store.`,
+    ...(p.story || []).map(x => esc(x))];
+  const ul = unlockText(p.ul);
+  return `${sheetHead(esc(p.n))}
+  <div class="scroll">
+    <div class="pack-hero">${packArt(p)}</div>
+    <div class="pills"><span class="pill r-${p.r}">${RAR[p.r]}</span><span class="pill dim">${p.price} coins</span><span class="pill dim">${p.count} stickers</span></div>
+    <ul class="facts"><li>The last sticker is a <b>${esc(D.packUi.guaranteed.toLowerCase())}</b>: 90% Holo, 10% Gold.</li>
+      <li>${ul ? 'Unlock: ' + ul : 'Unlocked from the start.'}</li></ul>
+    <section><h2>What's inside</h2>${body}</section>
+    <section><h2>Where to get it</h2><ul class="facts">${get.map(x => `<li>${x}</li>`).join('')}</ul></section>
+  </div>`;
 }
 
 // ---------------------------------------------------------------- page: battles and activities
@@ -502,8 +587,8 @@ function synGroups(list, u, title, open) {
   });
   return `<h3>${title}</h3>${groups.join('')}`;
 }
-function unitThumb(v) {
-  return `<button class="uthumb ${v >= NS ? 'toy' : ''}" data-unit="${v}" title="${esc(unitName(v))}"><img loading="lazy" alt="" src="${unitImg(v)}"><span>${esc(unitName(v))}</span></button>`;
+function unitThumb(v, sub) {
+  return `<button class="uthumb ${v >= NS ? 'toy' : ''}" data-unit="${v}" title="${esc(unitName(v))}"><img loading="lazy" alt="" src="${unitImg(v)}"><span>${esc(unitName(v))}</span>${sub ? `<b class="sub">${sub}</b>` : ''}</button>`;
 }
 function synergyHtml(u, open) {
   const ag = [...(AGAINST_OF.get(u) || [])];
@@ -544,6 +629,7 @@ function sheetHead(title, img) {
 function sheetHtml(s) {
   if (s.kind === 'unit') return s.id < NS ? stickerSheet(s) : toySheet(s);
   if (s.kind === 'drops') return dropsSheet();
+  if (s.kind === 'booster') return packSheet(s);
   if (s.kind === 'line') return lineSheet(s);
   return '';
 }
@@ -565,6 +651,7 @@ function stickerSheet(st) {
     <li>Offered in the <b>${stages.length === 3 ? 'whole run' : stages.join(' and ').toLowerCase() + ' run'}</b>${stages.length === 3 ? '' : ' only'}.</li>
     ${factor !== 1 ? `<li>Drop weight <b>×${factor}</b> compared with other stickers.</li>` : ''}`;
   const ul = unlockText(s.ul);
+  const inPacks = packsOf(i);
   return `${sheetHead(esc(s.n), s.img)}
   <div class="scroll">
     <div class="pills"><span class="pill r-${s.r}">${RAR[s.r]}</span>${s.c.map(c => `<button class="pill" data-catgo="${c}">${esc(catName(c))}</button>`).join('')}
@@ -576,7 +663,9 @@ function stickerSheet(st) {
     ${s.tips ? `<div class="tips">${s.tips.map(hiddenTipHtml).join('')}</div>` : ''}
     <button class="btn" data-addcard="${i}">Add to my card</button>
     ${notes.join('')}
-    <section><h2>When it shows up</h2><ul class="facts">${drop}${ul ? `<li>Unlock: ${ul}</li>` : '<li>Unlocked from the start.</li>'}</ul>
+    <section><h2>When it shows up</h2><ul class="facts">${drop}${ul ? `<li>Unlock: ${ul}</li>` : '<li>Unlocked from the start.</li>'}
+      ${inPacks.length ? `<li>Booster packs: ${inPacks.map(([, k]) => packLink(k)).join(', ')}${s.dp[0] ? `, plus any ${esc(P.find(p => p.src === 'any').n)}` : ''}.</li>` : ''}
+      ${(s.xb || []).length ? `<li>Never in the ${s.xb.map(c => esc(catName(c))).join(' / ')} theme pack.</li>` : ''}</ul>
       <button class="link" data-sheet="drops">How random stickers are picked</button></section>
     ${FEATURES.synergy ? synergyHtml(i, st.open) : ''}
     ${FEATURES.keywordTips ? `<div class="tips">${s.kw.map(tipHtml).join('')}</div>` : ''}
@@ -695,6 +784,9 @@ document.addEventListener('click', e => {
   if (ds.unit !== undefined) { openSheet('unit', +ds.unit); return; }
   if (ds.sticker !== undefined) { openSheet('unit', +ds.sticker); return; }
   if (ds.sheet) { openSheet(ds.sheet); return; }
+  if (ds.booster !== undefined) { openSheet('booster', +ds.booster); return; }
+  if (ds.pdiff && top) { top.diff = ds.pdiff; drawSheet(); return; }
+  if (ds.pstage !== undefined && top) { top.stage = +ds.pstage; drawSheet(); return; }
   if (ds.more && top) { top.open.add(ds.more); drawSheet(); return; }
   if (ds.q && top) { top.q = Math.max(1, top.q + +ds.q); drawSheet(); return; }
   if (ds.catgo !== undefined) { book.cat = ds.catgo; book.rar = ''; go('#/stickers'); return; }

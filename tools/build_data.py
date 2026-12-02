@@ -171,6 +171,8 @@ for s in STK:
             rec['sv'].append([sl['by'], sl['q1'], sl['q2']])   # expected stars per position 0-7 (star_value.py)
         elif sl:
             errors.append(f'sticker {s["id"]}: star slots by {sl.get("by")} not shown by the app')
+    if s['drop']['excluded_from_themes']:
+        rec['xb'] = s['drop']['excluded_from_themes']   # ExcludeFromBoosterThemes: never from that theme's pack
     if s['turns_into'] and s['turns_into']['stickers']:
         rec['into'] = s['turns_into']['stickers']
     for txt in rec.get('t', []) + [rec.get('tpl', '')]:
@@ -323,6 +325,96 @@ starter_ui = {
     'lock': img('Art/Textures/StarterPack/Lock_Texture.png', 'starter'),
 }
 
+# ---------------------------------------------------------------- booster packs (05_run_economy_meta.md § 6.1, § 7.2, § 9)
+# art = BoosterPack_Product_<X>.tscn BoosterPackTextureRect; title = its Label text over the base scene's stacked
+# labels (res://Core/BoosterPackStore/BoosterPacks/BoosterPack_Product.tscn): white Label on Label2's outline + shadow
+# (overridden per pack) on Label3's wide outline
+def godot_color(v):
+    r, g, b, a = (float(x) for x in v.split(','))
+    return '#%02x%02x%02x' % tuple(round(max(0, min(1, c)) * 255) for c in (r, g, b))
+
+
+def tscn_labels(path):
+    """{label node path: {settings key: value}} for Size/Title labels, with LabelSettings sub-resources resolved"""
+    src = open(os.path.join(REC, res(path)), encoding='utf-8').read()
+    subs = {}
+    for m in re.finditer(r'\[sub_resource type="LabelSettings" id="([^"]+)"\]\n(.*?)(?=\n\[|\Z)', src, re.S):
+        subs[m.group(1)] = {k: godot_color(c) for k, c in re.findall(r'^(\w+) = Color\(([^)]+)\)', m.group(2), re.M)}
+    out = {}
+    for blk in re.split(r'\n(?=\[node )', src):
+        n = re.match(r'\[node name="([^"]+)"(?:[^\]]*parent="([^"]+)")?', blk)
+        if not n:
+            continue
+        key = (n.group(2) + '/' if n.group(2) else '') + n.group(1)
+        d = {}
+        ls = re.search(r'\nlabel_settings = SubResource\("([^"]+)"\)', blk)
+        if ls:
+            d['settings'] = subs.get(ls.group(1), {})
+        t = re.search(r'\ntext = "([^"\n]+)', blk)
+        if t:
+            d['text'] = t.group(1)
+        tex = re.search(r'\ntexture = ExtResource\("([^"]+)"\)', blk)
+        if tex:
+            d['tex'] = tex.group(1)
+        out[key] = d
+    ext = dict((m[1], m[0]) for m in re.findall(r'\[ext_resource type="Texture2D"[^\]]*path="([^"]+)" id="([^"]+)"', src))
+    return out, ext
+
+
+PACK_BASE, PACK_BASE_EXT = tscn_labels('res://Core/BoosterPackStore/BoosterPacks/BoosterPack_Product.tscn')
+POOLS = load('reward_pools')
+BP_POOL = {e['reward']: e['weight'] for e in POOLS['BoosterPacks'] if e['type'] == 'BoosterPack'}
+# story options that hand out one pack (Content/StorySelections.dat: Daytrip rows name the pool in Parameter1);
+# Playtime and Forest trip reach their pools through a ChanceBetween / SpendWithChance step (05 § 9)
+STORY_POOL = {r['Parameter1']: r for r in table('StorySelections') if r['Parameter1'].startswith('Story-')
+              and r['Selection'] == 'Daytrip'}
+STORY_LABEL = {'Story-PlaytimeNeung': 'Playtime story: 60% chance', 'Story-PlaytimeSamantha': 'Playtime story: 60% chance',
+               'Story-ForestBooster': 'Forest trip story: pay 3 coins, 50% chance'}
+packs = []
+for p in load('booster_packs'):
+    lab, ext = tscn_labels(p['scene'])
+    look = {k: {**v, **lab.get(k, {})} for k, v in PACK_BASE.items()}
+    art = {**PACK_BASE_EXT, **ext}.get(look.get('Size/BoosterPackTextureRect', {}).get('tex'))   # Space = base default
+    if not art:
+        errors.append(f'booster {p["id"]}: no pack art in {p["scene"]}')
+        continue
+    l2 = (look.get('Size/Title/Label2') or PACK_BASE['Size/Title/Label2']).get('settings', {})
+    # Label3 clips its child texture (clip_children = 2): the wide outer outline shows the Gold texture; its mean colour
+    gold = PACK_BASE_EXT[PACK_BASE['Size/Title/Label3/TextureRect']['tex']]
+    with Image.open(os.path.join(REC, res(gold))) as im:
+        l3 = {'outline_color': '#%02x%02x%02x' % im.convert('RGB').resize((1, 1), Image.LANCZOS).getpixel((0, 0))}
+    title = text((look.get('Size/Title/Label') or {}).get('text', ''))
+    if not title:
+        errors.append(f'booster {p["id"]}: no title text')
+    rec = {'id': p['id'], 'n': title.title().replace("'S ", "'s ").replace(' & ', ' & '), 'img': img(art, 'packs', size=256),
+           'r': p['rarity'][0], 'price': p['price'], 'stock': p['stock'], 'count': p['count'],
+           'special': p['guaranteed_specials'], 'src': p['source'],
+           'oc': [l2.get('outline_color', '#ff00ff'), l2.get('shadow_color', '#ff00ff'), l3.get('outline_color', '#000000')],
+           'w': BP_POOL.get(p['id'], 0)}
+    if p['source'] == 'pool':
+        rows = POOLS.get(p['pool']) or []
+        rec['pool'] = [[index[e['reward']], e['weight']] for e in rows if e['type'] == 'Sticker' and e['reward'] in index]
+        if len(rec['pool']) != len(rows):
+            errors.append(f'booster {p["id"]}: pool {p["pool"]} has rows the app does not ship')
+    elif p['source'] == 'theme':
+        rec['theme'] = p['forced_theme']
+    get = []
+    for pid, rows in POOLS.items():
+        if pid.startswith('Story-') and any(e['reward'] == p['id'] and e['type'] == 'BoosterPack' for e in rows):
+            st = STORY_POOL.get(pid)
+            label = STORY_LABEL.get(pid) or (st and 'Day trip story: ' + text(st['DescriptionLocalizationKey']).strip())
+            if not label:
+                errors.append(f'booster {p["id"]}: story pool {pid} has no label')
+                continue
+            get.append(label)
+    if get:
+        rec['story'] = get
+    if p['unlock']['all'] or p['unlock']['any']:
+        rec['ul'] = [p['unlock']['all'], p['unlock']['any']]
+        need(rec['ul'], p['id'])
+    packs.append(rec)
+pack_ui = {'guaranteed': text('BOOSTERPACK_LABEL_GUARANTEED')}
+
 # ---------------------------------------------------------------- opponents (04_opponents_ai_challenges.md § 4, 6, 8)
 OPP = load('opponents')
 DIFF = {'relaxed': 'R', 'normal': 'N', 'hard': 'H'}
@@ -463,7 +555,7 @@ activities = sorted(acts.values(), key=lambda a: -sum(a['w'].values()))
 out = {'bases': bases, 'ui': ui, 'fonts': fonts, 'icons': icons, 'keywords': keywords, 'stickers': stickers,
        'toys': toys, 'channels': channels, 'links': links, 'against': against, 'achievements': achievements,
        'starters': starters, 'starterUi': starter_ui, 'opponents': opponents, 'sections': SECTIONS,
-       'fav': pool_fav, 'activities': activities, 'actTotals': totals,
+       'fav': pool_fav, 'activities': activities, 'actTotals': totals, 'packs': packs, 'packUi': pack_ui,
        # reward odds per difficulty (02_stickers.md § 8 step 1; RunInfo.cs:228-242)
        'rarityOdds': {'Relaxed': [75, 18, 7], 'Normal': [80, 15, 5], 'Hard': [85, 12, 3]}}
 
@@ -494,7 +586,7 @@ with open(os.path.join(APP, 'data', 'data.js'), 'w', encoding='utf-8', newline='
     f.write('window.MCB=' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
 sh.write_provenance()
 print(f'starters {len(starters)} | opponents {len(opponents)} | decks {len(deck_out)} | toys {len(toys)} | '
-      f'activities {len(activities)} | achievements {len(achievements)}')
+      f'activities {len(activities)} | packs {len(packs)} | achievements {len(achievements)}')
 print(f'stickers {len(stickers)} | icons {len(icons)} | links {len(links)} on {len(channels)} channels | '
       f'against {len(against)} | assets {len(sh.prov)} | errors {len(errors)}')
 stamp = os.path.join(WS, 'tools', 'app', 'stamp_cache.py')
