@@ -395,11 +395,14 @@ function packSheet(st) {
     const f = packF, last = RUN_LAST[f.len - 1], day = Math.min(f.day, last);
     const groups = ['C', 'R', 'L'].map(r => [r, rows.filter(([i]) => S[i].r === r)]).filter(([, l]) => l.length);
     const [lo, hi] = FAV_MULT[f.diff];
-    const run = p.theme ? `<h3>When in the run</h3>
-      <div class="seg" role="radiogroup" aria-label="Run length">${[1, 2, 3].map(n =>
-        `<button role="radio" data-plen="${n}" aria-checked="${n === f.len}">${n} week${n > 1 ? 's' : ''}</button>`).join('')}</div>
+    // run length is profile progress, not a choice: unlocked week = 3 after any *_WEEK2_WIN, 2 after any *_WEEK1_WIN
+    // (Achievements.cs:153-164; 05 § 4)
+    const run = p.theme ? `<h3>Bosses you have ever beaten <span class="dim">any run, any difficulty</span></h3>
+      <div class="seg" role="radiogroup" aria-label="Bosses beaten">${[[1, 'None yet'], [2, 'Week 1 boss'], [3, 'Week 2 boss']].map(([n, l]) =>
+        `<button role="radio" data-plen="${n}" aria-checked="${n === f.len}">${l}</button>`).join('')}</div>
+      <h3>Day of the run</h3>
       <div class="tabs days">${runDays(f.len).map(d => `<button data-pday="${d}" aria-selected="${d === day}">W${Math.ceil(d / 7)} D${(d - 1) % 7 + 1}</button>`).join('')}</div>
-      <p class="dim">Day ${day} of ${last}: <b>${STAGE[stageOf(day, last)].toLowerCase()} run</b>. The game splits a run by day ÷ last day: early up to a third, mid up to two thirds, late after. A new profile plays 1 week; beating the week 1 boss once adds week 2, the week 2 boss adds week 3.</p>` : '';
+      <p class="dim">Your runs last <b>${f.len} week${f.len > 1 ? 's' : ''}</b> (${['until you beat a week 1 boss', 'until you beat a week 2 boss', 'from now on'][f.len - 1]}), so day ${day} of ${last} is the <b>${STAGE[stageOf(day, last)].toLowerCase()} run</b>. The game splits a run by day ÷ last day: early up to a third, mid up to two thirds, late after.</p>` : '';
     const picks = CATS.filter(c => p.pool || !NOT_MAIN.includes(c));
     body = `<div class="seg" role="radiogroup" aria-label="Difficulty">${Object.keys(D.rarityOdds).map(d =>
         `<button role="radio" data-pdiff="${d}" aria-checked="${d === f.diff}">${d}</button>`).join('')}</div>

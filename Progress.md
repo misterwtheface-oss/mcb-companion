@@ -46,7 +46,8 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   any "never in this theme pack" exclusion.
 - 2026-12-01: pack sheets: shared difficulty + "your deck's top themes" picker (up to 3). Animal / Hat / Bird apply
   the favourite-theme boost (x5.4-10 Relaxed, x2.7-5 Normal, x1.5-2 Hard; shown at every starter unlocked) and say
-  that difficulty and run stage change nothing else. Theme packs pick run length (1-3 weeks) + day (W2 D2 ...) and
+  that difficulty and run stage change nothing else. Theme packs pick bosses ever beaten (run length is profile progress: 1 week, 2 after any week 1 boss win, 3 after
+  any week 2 boss win, Achievements.cs:153-164) + day (W2 D2 ...) and
   show the stage it falls in (day / last day, RunInfo.cs:41-56); picked themes act as main themes in the weight.
   The "When stickers drop" stage table now uses the same stage rule.
 
