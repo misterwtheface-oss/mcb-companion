@@ -331,27 +331,42 @@ function pagePacks() {
   <div class="bpack-grid">${P.map((p, k) => `<button class="bpack" data-booster="${k}">${packArt(p)}
     <span class="meta"><span class="r-${p.r}">${RAR[p.r]}</span> · ${p.price} coins</span></button>`).join('')}</div>`;
 }
-// chance per sticker slot, keyed by sticker index (art variants added onto their first id)
-// pool packs: the pool's own weights (RewardOverlay.cs:471-480). Theme packs: forced theme (RewardFactory.cs:405-416,
-// :615-649): rarity rolled by difficulty, dropping a step when nothing fits; weight floor(1000 / (1 + min(2, b))^3 x drop
-// factor), b = 1 per other theme of the sticker (assumes none of those is one of your 3 main themes)
-function packOdds(p, diff, stage) {
+// chance per sticker slot, keyed by sticker index (art variants added onto their first id); f = packF
+// pool packs: the pool's own weights (RewardOverlay.cs:471-480), x the favourite-theme boost for stickers sharing one of
+// the 3 most common themes on your cards (Pool.cs:57-94, RunInfo.cs:171-226). Theme packs: forced theme
+// (RewardFactory.cs:405-416, :615-649): rarity rolled by difficulty, dropping a step when nothing fits; weight
+// floor(1000 / (1 + min(2, b))^3 x drop factor), b = per other theme of the sticker: 1, or (1 - share) x 0.5 for one of
+// your main themes (main = top 3 without general / candy / draw; equal shares assumed)
+const NOT_MAIN = ['general', 'candy', 'draw'];
+// RunInfo.cs:171-180 with every starter deck unlocked (p = 1); the low end is p = 1/13
+const FAV_MULT = { Relaxed: [5.4, 10], Normal: [2.7, 5], Hard: [1.5, 2] };
+const packF = { diff: 'Normal', len: 3, day: 1, themes: [] };
+const RUN_LAST = [5, 12, 19];
+const runDays = len => [1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19].filter(d => d <= RUN_LAST[len - 1]);
+// RunInfo.cs:41-56: day / last day of the run; early up to 0.33, mid up to 0.66, late after
+const stageOf = (day, last) => day / last <= 0.33 ? 0 : day / last <= 0.66 ? 1 : 2;
+function packOdds(p, f) {
   const out = new Map();
   const add = (i, v) => out.set(canon(i), (out.get(canon(i)) || 0) + v);
   if (p.pool) {
-    const tot = p.pool.reduce((a, [, w]) => a + w, 0);
-    for (const [i, w] of p.pool) add(i, w / tot);
+    const m = FAV_MULT[f.diff][1];
+    const ws = p.pool.map(([i, w]) => [i, S[i].c.some(c => f.themes.includes(c)) ? Math.floor(w * m) : w]);
+    const tot = ws.reduce((a, [, w]) => a + w, 0);
+    for (const [i, w] of ws) add(i, w / tot);
     return out;
   }
   if (!p.theme) return out;
+  const stage = stageOf(Math.min(f.day, RUN_LAST[f.len - 1]), RUN_LAST[f.len - 1]);
+  const main = f.themes.filter(c => !NOT_MAIN.includes(c));
   const byR = { C: [], R: [], L: [] };
   S.forEach((s, i) => {
     const [can, factor, mask] = s.dp;
     if (!can || !(mask & (1 << stage)) || !s.c.includes(p.theme) || (s.xb || []).includes(p.theme)) return;
-    const w = Math.floor(1000 / Math.pow(1 + Math.min(2, s.c.length - 1), 3) * factor);
+    const b = s.c.filter(c => c !== p.theme).reduce((a, c) => a + (main.includes(c) ? (1 - 1 / main.length) * 0.5 : 1), 0);
+    const w = Math.floor(1000 / Math.pow(1 + Math.min(2, b), 3) * factor);
     if (w > 0) byR[s.r].push([i, w]);
   });
-  const odds = D.rarityOdds[diff];
+  const odds = D.rarityOdds[f.diff];
   ['C', 'R', 'L'].forEach((r, k) => {
     let j = k;
     while (j > 0 && !byR['CRL'[j]].length) j--;
@@ -369,8 +384,7 @@ function packsOf(i) {
 function packLink(k) { return `<button class="ulink" data-booster="${k}">${esc(P[k].n)}</button>`; }
 function packSheet(st) {
   const p = P[st.id];
-  const diff = st.diff || 'Normal', stage = st.stage || 0;
-  const odds = packOdds(p, diff, stage);
+  const odds = packOdds(p, packF);
   const rows = [...odds].sort((a, b) => b[1] - a[1]);
   let body;
   if (p.src === 'any') body = `<p>Any random sticker, picked the usual way: rarity by difficulty, then General, your main themes, other themes, Candy or Draw.</p>
@@ -378,13 +392,26 @@ function packSheet(st) {
   else if (p.src === 'collectors') body = `<p>Any random sticker, but only <b>Rare</b> or <b>Legendary</b>: Legendary ${D.rarityOdds.Relaxed[2]}% on Relaxed, ${D.rarityOdds.Normal[2]}% on Normal, ${D.rarityOdds.Hard[2]}% on Hard, otherwise Rare.</p>
     <button class="link" data-sheet="drops">How random stickers are picked</button>`;
   else {
+    const f = packF, last = RUN_LAST[f.len - 1], day = Math.min(f.day, last);
     const groups = ['C', 'R', 'L'].map(r => [r, rows.filter(([i]) => S[i].r === r)]).filter(([, l]) => l.length);
-    body = `${p.theme ? `<div class="seg" role="radiogroup" aria-label="Difficulty">${Object.keys(D.rarityOdds).map(d =>
-        `<button role="radio" data-pdiff="${d}" aria-checked="${d === diff}">${d}</button>`).join('')}</div>
-      <div class="tabs days">${STAGE.map((x, k) => `<button data-pstage="${k}" aria-selected="${k === stage}">${x} run</button>`).join('')}</div>` : ''}
+    const [lo, hi] = FAV_MULT[f.diff];
+    const run = p.theme ? `<h3>When in the run</h3>
+      <div class="seg" role="radiogroup" aria-label="Run length">${[1, 2, 3].map(n =>
+        `<button role="radio" data-plen="${n}" aria-checked="${n === f.len}">${n} week${n > 1 ? 's' : ''}</button>`).join('')}</div>
+      <div class="tabs days">${runDays(f.len).map(d => `<button data-pday="${d}" aria-selected="${d === day}">W${Math.ceil(d / 7)} D${(d - 1) % 7 + 1}</button>`).join('')}</div>
+      <p class="dim">Day ${day} of ${last}: <b>${STAGE[stageOf(day, last)].toLowerCase()} run</b>. The game splits a run by day ÷ last day: early up to a third, mid up to two thirds, late after. A new profile plays 1 week; beating the week 1 boss once adds week 2, the week 2 boss adds week 3.</p>` : '';
+    const picks = CATS.filter(c => p.pool || !NOT_MAIN.includes(c));
+    body = `<div class="seg" role="radiogroup" aria-label="Difficulty">${Object.keys(D.rarityOdds).map(d =>
+        `<button role="radio" data-pdiff="${d}" aria-checked="${d === f.diff}">${d}</button>`).join('')}</div>
+      ${run}
+      <h3>Your deck's top themes <span class="dim">pick up to 3</span></h3>
+      <div class="tabs" aria-label="Top themes">${picks.map(c => `<button data-ptheme="${c}" aria-selected="${f.themes.includes(c)}">${esc(catName(c))}</button>`).join('')}</div>
+      <p class="dim">${p.pool
+        ? `The game boosts stickers that share one of the 3 most common themes on your cards: ×${hi} on ${f.diff} with every starter deck unlocked (×${lo} with few). Difficulty and run stage change nothing else in this pack.`
+        : `Your 3 most common themes (General, Candy and Draw don't count) make stickers that also carry them less rare. Stickers whose other theme is not one of yours are 8 times rarer, with two other themes 27 times.`}</p>
       ${groups.map(([r, l]) => `<h3>${RAR[r]} <span class="dim">${pct(l.reduce((a, [, v]) => a + v, 0), 1)} of slots</span></h3>
         <div class="units">${l.map(([i, v]) => unitThumb(i, pct(v, 1))).join('')}</div>`).join('')}
-      <p class="dim">Chance for each sticker slot${p.theme ? `, with everything unlocked. Stickers that also carry another theme are 8 times rarer, less if that theme is one of your main ones` : `, from the pack's own list (it can repeat a sticker)`}.</p>`;
+      <p class="dim">Chance for each sticker slot, with everything unlocked${p.pool ? `, from the pack's own list (it can repeat a sticker)` : ''}.</p>`;
   }
   const same = P.filter(x => x.r === p.r).length;
   const wTot = P.reduce((a, x) => a + x.w, 0);
@@ -708,9 +735,9 @@ function toySheet(st) {
 }
 // item 7: what decides when a sticker can be offered (02_stickers.md § 8)
 function dropsSheet() {
-  const run = [['1 week', 5], ['2 weeks', 12], ['3 weeks', 19]];
-  const days = (last, lo, hi) => {
-    const d = []; for (let x = 1; x <= last; x++) { const p = x / last; if (p > lo && p <= hi) d.push(x); }
+  const run = RUN_LAST.map((last, k) => [`${k + 1} week${k ? 's' : ''}`, last]);
+  const days = (last, stage) => {
+    const d = []; for (let x = 1; x <= last; x++) if (stageOf(x, last) === stage) d.push(x);
     return d.length ? (d.length > 1 ? `${d[0]}-${d[d.length - 1]}` : `${d[0]}`) : '–';
   };
   const cnt = {};
@@ -723,7 +750,7 @@ function dropsSheet() {
       <tbody>${Object.entries(D.rarityOdds).map(([d, o]) => `<tr><td>${d}</td>${o.map(x => `<td class="num">${x}%</td>`).join('')}</tr>`).join('')}</tbody></table>
     <h3>Run stage (day ÷ last day of the run)</h3>
     <table class="grid"><thead><tr><th>Run length</th><th>Early</th><th>Mid</th><th>Late</th></tr></thead>
-      <tbody>${run.map(([l, last]) => `<tr><td>${l}</td><td class="num">${days(last, 0, 0.33)}</td><td class="num">${days(last, 0.33, 0.66)}</td><td class="num">${days(last, 0.66, 1)}</td></tr>`).join('')}</tbody></table>
+      <tbody>${run.map(([l, last]) => `<tr><td>${l}</td>${[0, 1, 2].map(k => `<td class="num">${days(last, k)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <h3>Stickers that can drop in each stage</h3>
     <table class="grid"><thead><tr><th></th><th>Early</th><th>Mid</th><th>Late</th></tr></thead>
       <tbody>${['C', 'R', 'L'].map(r => `<tr><td>${RAR[r]}</td>${[0, 1, 2].map(k => `<td class="num">${cnt[r + k] || 0}</td>`).join('')}</tr>`).join('')}</tbody></table>
@@ -785,8 +812,14 @@ document.addEventListener('click', e => {
   if (ds.sticker !== undefined) { openSheet('unit', +ds.sticker); return; }
   if (ds.sheet) { openSheet(ds.sheet); return; }
   if (ds.booster !== undefined) { openSheet('booster', +ds.booster); return; }
-  if (ds.pdiff && top) { top.diff = ds.pdiff; drawSheet(); return; }
-  if (ds.pstage !== undefined && top) { top.stage = +ds.pstage; drawSheet(); return; }
+  if (ds.pdiff) { packF.diff = ds.pdiff; drawSheet(); return; }
+  if (ds.plen) { packF.len = +ds.plen; drawSheet(); return; }
+  if (ds.pday) { packF.day = +ds.pday; drawSheet(); return; }
+  if (ds.ptheme) {
+    const th = packF.themes, k = th.indexOf(ds.ptheme);
+    if (k >= 0) th.splice(k, 1); else { th.push(ds.ptheme); if (th.length > 3) th.shift(); }
+    drawSheet(); return;
+  }
   if (ds.more && top) { top.open.add(ds.more); drawSheet(); return; }
   if (ds.q && top) { top.q = Math.max(1, top.q + +ds.q); drawSheet(); return; }
   if (ds.catgo !== undefined) { book.cat = ds.catgo; book.rar = ''; go('#/stickers'); return; }

@@ -44,6 +44,11 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   assumes the sticker's other themes are not your main ones); Play and Collectors described. Where to get it:
   store shelf, pack picks share, claw machine, the story options that give it. Sticker sheet lists its packs and
   any "never in this theme pack" exclusion.
+- 2026-12-01: pack sheets: shared difficulty + "your deck's top themes" picker (up to 3). Animal / Hat / Bird apply
+  the favourite-theme boost (x5.4-10 Relaxed, x2.7-5 Normal, x1.5-2 Hard; shown at every starter unlocked) and say
+  that difficulty and run stage change nothing else. Theme packs pick run length (1-3 weeks) + day (W2 D2 ...) and
+  show the stage it falls in (day / last day, RunInfo.cs:41-56); picked themes act as main themes in the weight.
+  The "When stickers drop" stage table now uses the same stage rule.
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.

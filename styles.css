@@ -274,6 +274,7 @@ body.sheet-open { overflow: hidden; }
   color: #fff; font-weight: 900; font-size: 18px; cursor: pointer; flex: 0 0 auto; }
 .panel .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 24px; display: grid; gap: 12px;
   align-content: start; }
+.panel .scroll > * { min-width: 0; }   /* a scrolling tab row must not widen the grid column */
 .panel h2 { font-size: 18px; margin: 6px 0 4px; }
 .panel h3 { margin: 8px 0 4px; font-size: 15px; }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
