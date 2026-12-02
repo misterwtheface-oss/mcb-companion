@@ -19,6 +19,7 @@ const CAT_NAME = { general: 'General', candy: 'Candy', draw: 'Draw', bug: 'Bug',
 const CATS = Object.entries(S.flatMap(s => s.c).reduce((m, c) => (m[c] = (m[c] || 0) + 1, m), {}))
   .sort((a, b) => b[1] - a[1]).map(([c]) => c);
 const catName = c => CAT_NAME[c] || c;
+const canon = u => u < NS && S[u].alt !== undefined ? S[u].alt : u;
 
 // ---------------------------------------------------------------- fonts (versioned URLs from the data build)
 (function fonts() {
@@ -237,7 +238,7 @@ function pageDecks(arg) {
 // stickers in the deck that feed each other (and the toy)
 function deckSynergyHtml(groups, toyK) {
   const units = new Set();
-  for (const g of groups) for (const x of g.card.stickers) units.add(x.i);
+  for (const g of groups) for (const x of g.card.stickers) units.add(canon(x.i));
   if (toyK !== undefined) units.add(NS + toyK);
   const pairs = new Map();
   for (const a of units) for (const [b, ch] of OUT.get(a) || []) {
@@ -277,7 +278,7 @@ function renderBook() {
   const el = $('#book');
   if (!el) return;
   const q = book.q.trim().toLowerCase();
-  const list = S.map((s, i) => [s, i]).filter(([s]) =>
+  const list = S.map((s, i) => [s, i]).filter(([s]) => s.alt === undefined &&
     (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar) &&
     (!q || s.n.toLowerCase().includes(q) || plain(stickerText(s)).includes(q)));
   el.innerHTML = list.length ? list.map(([s, i]) => `<button class="r-${s.r}" data-unit="${i}" title="${esc(s.n)}">
@@ -428,7 +429,7 @@ function cardSynergyHtml(ls) {
   const rows = [];
   for (const A of ls) for (const B of ls) {
     if (A === B) continue;
-    const ia = BY_ID[A.s.id], ib = BY_ID[B.s.id];
+    const ia = canon(BY_ID[A.s.id]), ib = canon(BY_ID[B.s.id]);
     const via = (OUT.get(ia) || []).filter(([b]) => b === ib).map(([, ch]) => D.channels[ch]);
     if (via.length) rows.push(`<li>${unitLink(ia)} feeds ${unitLink(ib)} <span class="via">(${[...new Set(via)].join(', ')})</span></li>`);
     if (AGAINST.has(ia + ':' + ib)) rows.push(`<li class="against">${unitLink(ia)} works against ${unitLink(ib)}</li>`);
@@ -439,16 +440,21 @@ function cardSynergyHtml(ls) {
 
 // ---------------------------------------------------------------- synergy graph (../_mcb_extract/data/graph_links.json)
 // units: stickers 0..NS-1, toys NS.. ; a link a -> b on channel ch = a produces what b reacts to or counts
-const OUT = new Map(), IN = new Map();
-for (const [a, b, ch] of D.links) {
+// art variants (Bug 1-4, Candy 1-3, Clue 1-3) are one unit: links are read on the first id of the set
+const OUT = new Map(), IN = new Map(), seenLink = new Set();
+for (let [a, b, ch] of D.links) {
+  a = canon(a); b = canon(b);
+  if (seenLink.has(a + ':' + b + ':' + ch)) continue;
+  seenLink.add(a + ':' + b + ':' + ch);
   if (!OUT.has(a)) OUT.set(a, []);
   OUT.get(a).push([b, ch]);
   if (!IN.has(b)) IN.set(b, []);
   IN.get(b).push([a, ch]);
 }
-const AGAINST = new Set(D.against.map(([a, b]) => a + ':' + b));
+const AGAINST_PAIRS = D.against.map(([a, b]) => [canon(a), canon(b)]);
+const AGAINST = new Set(AGAINST_PAIRS.map(([a, b]) => a + ':' + b));
 const AGAINST_OF = new Map();
-for (const [a, b] of D.against) {
+for (const [a, b] of AGAINST_PAIRS) {
   if (!AGAINST_OF.has(a)) AGAINST_OF.set(a, new Set());
   AGAINST_OF.get(a).add(b);
 }
@@ -484,6 +490,7 @@ function synergyHtml(u, open) {
 // ---------------------------------------------------------------- sheets (history-backed layer stack)
 const sheets = [];   // [{kind, id, q, open:Set}]
 function openSheet(kind, id) {
+  if (kind === 'unit') id = canon(id);
   sheets.push({ kind, id, q: 1, open: new Set() });
   history.pushState({ sheet: sheets.length }, '');
   drawSheet(true);
@@ -537,6 +544,7 @@ function stickerSheet(st) {
   <div class="scroll">
     <div class="pills"><span class="pill r-${s.r}">${RAR[s.r]}</span>${s.c.map(c => `<button class="pill" data-catgo="${c}">${esc(catName(c))}</button>`).join('')}
       <span class="pill dim">${s.cc} candy</span></div>
+    ${s.alts ? `<div class="variants">${[i, ...s.alts].map(k => `<img alt="" src="${S[k].img}">`).join('')}<span class="dim">${s.alts.length + 1} art versions, same sticker: they merge into one line on a card.</span></div>` : ''}
     <div class="preview"><div class="line">${max > 1 ? `<span class="copies">x${st.q}</span>` : ''}${rich(stickerText(s, st.q))}</div></div>
     ${max > 1 ? `<div class="stepper"><button class="btn slim" data-q="-1" ${st.q <= 1 ? 'disabled' : ''}>−</button>
       <span>${st.q} ${st.q === 1 ? 'copy' : 'copies'} on one card</span><button class="btn slim" data-q="1" ${st.q >= max ? 'disabled' : ''}>+</button></div>` : ''}
@@ -572,7 +580,7 @@ function dropsSheet() {
     return d.length ? (d.length > 1 ? `${d[0]}-${d[d.length - 1]}` : `${d[0]}`) : '–';
   };
   const cnt = {};
-  for (const s of S) if (s.dp[0]) for (let k = 0; k < 3; k++) if (s.dp[2] & (1 << k)) cnt[s.r + k] = (cnt[s.r + k] || 0) + 1;
+  for (const s of S) if (s.dp[0] && s.alt === undefined) for (let k = 0; k < 3; k++) if (s.dp[2] & (1 << k)) cnt[s.r + k] = (cnt[s.r + k] || 0) + 1;
   return `${sheetHead('When stickers drop')}
   <div class="scroll">
     <p class="lead">Yes: rarity sets how often a sticker comes up, and each sticker is also limited to parts of the run.</p>

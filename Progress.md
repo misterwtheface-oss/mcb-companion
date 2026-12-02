@@ -21,6 +21,9 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   unlock, starter of, carried by, synergies). Battles: activity odds per slot by day, opponents by section with
   portrait, unlock, difficulty and day switch, toys, fav cap, deck. Routes: `#/decks/<id>`, `#/stickers`, `#/toys`,
   `#/battles/<tab>`, `#/battles/opp/<id>/<R|N|H><day>`, `#/craft/<card>` (old `#c=` links still open the crafter).
+- 2026-12-01: art variants merged: Bug 1-4, Candy 1-3, Clue 1-3 (same script, identical rows apart from art) are one
+  sticker in the book, synergy lists and drop counts; the sheet shows the art versions. Cards keep each sticker's own
+  art. Other numbered pairs (Bug Fish 2, Star 1/2 ...) have different effects and stay separate.
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.

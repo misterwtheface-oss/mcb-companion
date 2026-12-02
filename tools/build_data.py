@@ -167,6 +167,24 @@ for s in STK:
             errors.append(f'sticker {s["id"]}: keyword {k} has no tooltip')
     index[s['id']] = len(stickers)
     stickers.append(rec)
+# art variants: ids sharing one script with identical rows apart from art (Bug1-4, Candy1-3, Clue/Clue2/Clue3;
+# 02_stickers.md § 2 "Several ids share one script"). The game merges them into one effect line (Card.cs:1227-1268),
+# so the app lists one sticker per set: the first id carries 'alts', the others 'alt' -> first; all share one name.
+by_row = {}
+for k, (s, rec) in enumerate(zip([x for x in STK if x['id'] not in LEFT_OUT], stickers)):
+    sig = json.dumps([s['script'], s['rarity'], s['categories'], s['params'], s['drop'], s['unlock'], s['candy_cost'],
+                      s['text'].get('by_q') or s['text'].get('template')], sort_keys=True)
+    by_row.setdefault(sig, []).append(k)
+for ks in by_row.values():
+    if len(ks) < 2:
+        continue
+    head = stickers[ks[0]]
+    name = re.sub(r'\s*\d+$', '', head['n'])
+    head['alts'] = ks[1:]
+    for k in ks:
+        stickers[k]['n'] = name
+        if k != ks[0]:
+            stickers[k]['alt'] = ks[0]
 missing_icons = sorted(i for i in used_icons if i not in icons)
 if missing_icons:
     errors.append(f'text uses icons with no art: {missing_icons}')

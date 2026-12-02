@@ -257,6 +257,9 @@ body.sheet-open { overflow: hidden; }
   font-weight: 800; font-size: 13px; }
 button.pill { cursor: pointer; }
 .pill.r-C, .pill.r-R, .pill.r-L { background: var(--rar); border-color: var(--rar); color: #2a1a6e; }
+.variants { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.variants img { width: 56px; height: 48px; object-fit: contain; }
+.variants .dim { flex: 1 1 100%; font-size: 13px; }
 .preview { font-size: 20px; }
 .preview .line { cursor: default; --s: 0.74; }
 .stepper { display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 700; }
