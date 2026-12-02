@@ -326,9 +326,10 @@ starter_ui = {
 }
 
 # ---------------------------------------------------------------- booster packs (05_run_economy_meta.md § 6.1, § 7.2, § 9)
-# art = BoosterPack_Product_<X>.tscn BoosterPackTextureRect; title = its Label text over the base scene's stacked
-# labels (res://Core/BoosterPackStore/BoosterPacks/BoosterPack_Product.tscn): white Label on Label2's outline + shadow
-# (overridden per pack) on Label3's wide outline
+# picture = the pack as the game draws it (art + stacked title labels + overlays), rendered by Godot from
+# BoosterPack_Product_<X>.tscn: ../_mcb_extract/data/renders/packs/<Id>.png (tools/render_packs.py, 08_ui_survey.md § 9);
+# title text = the scene's Label key
+PACK_RENDERS = os.path.join(X, 'data', 'renders', 'packs')
 def godot_color(v):
     r, g, b, a = (float(x) for x in v.split(','))
     return '#%02x%02x%02x' % tuple(round(max(0, min(1, c)) * 255) for c in (r, g, b))
@@ -378,18 +379,16 @@ for p in load('booster_packs'):
     if not art:
         errors.append(f'booster {p["id"]}: no pack art in {p["scene"]}')
         continue
-    l2 = (look.get('Size/Title/Label2') or PACK_BASE['Size/Title/Label2']).get('settings', {})
-    # Label3 clips its child texture (clip_children = 2): the wide outer outline shows the Gold texture; its mean colour
-    gold = PACK_BASE_EXT[PACK_BASE['Size/Title/Label3/TextureRect']['tex']]
-    with Image.open(os.path.join(REC, res(gold))) as im:
-        l3 = {'outline_color': '#%02x%02x%02x' % im.convert('RGB').resize((1, 1), Image.LANCZOS).getpixel((0, 0))}
+    shot = os.path.join(PACK_RENDERS, f'{p["id"]}.png')
+    if not os.path.isfile(shot):
+        errors.append(f'booster {p["id"]}: no render (run ../_mcb_extract/tools/render_packs.py)')
+        continue
     title = text((look.get('Size/Title/Label') or {}).get('text', ''))
     if not title:
         errors.append(f'booster {p["id"]}: no title text')
-    rec = {'id': p['id'], 'n': title.title().replace("'S ", "'s ").replace(' & ', ' & '), 'img': img(art, 'packs', size=256),
+    rec = {'id': p['id'], 'n': title.title().replace("'S ", "'s ").replace(' & ', ' & '), 'img': sh.ver(sh.ship(shot, 'packs', size=540)),
            'r': p['rarity'][0], 'price': p['price'], 'stock': p['stock'], 'count': p['count'],
            'special': p['guaranteed_specials'], 'src': p['source'],
-           'oc': [l2.get('outline_color', '#ff00ff'), l2.get('shadow_color', '#ff00ff'), l3.get('outline_color', '#000000')],
            'w': BP_POOL.get(p['id'], 0)}
     if p['source'] == 'pool':
         rows = POOLS.get(p['pool']) or []
@@ -414,6 +413,25 @@ for p in load('booster_packs'):
         need(rec['ul'], p['id'])
     packs.append(rec)
 pack_ui = {'guaranteed': text('BOOSTERPACK_LABEL_GUARANTEED')}
+
+# ---------------------------------------------------------------- sticker collection book (../_mcb_extract/tools/build_collection.py)
+# pages in the game's order, each the empty page (silhouette spots, as before collecting) + the stickers' spots in % of
+# the page so the app lays the sticker art over it; the book order is the sticker order in the app
+COLL = load('collection')
+book = []
+for pg in COLL['pages']:
+    shot = os.path.join(X, 'data', 'renders', 'collection', f'{pg["id"]}_empty.png')
+    W, H = pg['size']
+    spots = []
+    for st in pg['stickers']:
+        if st['id'] not in index:
+            errors.append(f'collection {pg["id"]}: {st["id"]} not shipped')
+            continue
+        w, h = stickers[index[st['id']]]['wh']
+        spots.append([index[st['id']]] + [round(v * 100, 3) for v in (st['x'] / W, st['y'] / H, w / W, h / H)])
+    book.append({'id': pg['id'], 'n': pg['name'], 'img': sh.ver(sh.ship(shot, 'book', size=1280)), 'ar': [W, H],
+                 'spots': spots})
+book_order = [index[i] for i in COLL['order'] if i in index]
 
 # ---------------------------------------------------------------- opponents (04_opponents_ai_challenges.md § 4, 6, 8)
 OPP = load('opponents')
@@ -555,7 +573,7 @@ activities = sorted(acts.values(), key=lambda a: -sum(a['w'].values()))
 out = {'bases': bases, 'ui': ui, 'fonts': fonts, 'icons': icons, 'keywords': keywords, 'stickers': stickers,
        'toys': toys, 'channels': channels, 'links': links, 'against': against, 'achievements': achievements,
        'starters': starters, 'starterUi': starter_ui, 'opponents': opponents, 'sections': SECTIONS,
-       'fav': pool_fav, 'activities': activities, 'actTotals': totals, 'packs': packs, 'packUi': pack_ui,
+       'fav': pool_fav, 'activities': activities, 'actTotals': totals, 'packs': packs, 'packUi': pack_ui, 'book': book, 'bookOrder': book_order,
        # reward odds per difficulty (02_stickers.md § 8 step 1; RunInfo.cs:228-242)
        'rarityOdds': {'Relaxed': [75, 18, 7], 'Normal': [80, 15, 5], 'Hard': [85, 12, 3]}}
 

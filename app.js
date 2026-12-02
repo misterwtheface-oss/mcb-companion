@@ -154,11 +154,12 @@ function lineHtml(l, attr) {
   return `<div class="line ${fin}" style="${rim}" ${attr}>
     ${l.count > 1 || l.holo ? `<span class="copies">x${l.q}</span>` : ''}${rich(stickerText(l.s, l.q))}</div>`;
 }
-function deckGridHtml(id) {
+// craft: a Craft button under each card (opponent decks; starter decks preview without it)
+function deckGridHtml(id, craft = true) {
   if (!window.MCB_DECKS) return '<p class="note">Loading deck…</p>';
   return `<div class="deck-grid">${deckGroups(id).map(g => `<div class="deck-card">
       ${cardHtml(g.card, { cls: 'mini', badge: g.n > 1 ? `<span class="count">x${g.n}</span>` : '' })}
-      <button class="btn slim" data-craft-card="${esc(JSON.stringify(g.card))}">Craft</button></div>`).join('')}</div>`;
+      ${craft ? `<button class="btn slim" data-craft-card="${esc(JSON.stringify(g.card))}">Craft</button>` : ''}</div>`).join('')}</div>`;
 }
 function toyChip(k, big) {
   const t = T[k];
@@ -230,7 +231,7 @@ function pageDecks(arg) {
   <section class="full-deck">
     <h2>${esc(sel.n)} deck</h2>
     <div class="toy-line">${toyChip(sel.toy, true)}<div class="tip slim">${rich(toy.t)}</div></div>
-    ${window.MCB_DECKS ? deckGridHtml(sel.deck) : '<p class="note">Loading deck…</p>'}
+    ${deckGridHtml(sel.deck, false)}
     ${groups.length ? deckSynergyHtml(groups, sel.toy) : ''}
   </section>`;
 }
@@ -258,18 +259,23 @@ function unitImg(u) { return u < NS ? S[u].img : T[u - NS].img; }
 function unitLink(u) { return `<button class="ulink" data-unit="${u}">${esc(unitName(u))}</button>`; }
 
 // ---------------------------------------------------------------- page: sticker book
-const book = { q: '', cat: '', rar: '' };
+// drop-down filter: data-pick names the filter field, read by the change handler
+function pickHtml(key, label, val, opts) {
+  return `<select class="pick" data-pick="${key}" aria-label="${label}">${opts.map(([v, l]) =>
+    `<option value="${v}"${v === val ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+}
+const book = { q: '', cat: '', rar: '', page: '' };
+// sticker order = the game's collection book (pages in order, spots in scene order); stickers not in the book last
+const BOOK_POS = new Map(D.bookOrder.map((i, k) => [canon(i), k]));
+const bookPos = i => BOOK_POS.has(i) ? BOOK_POS.get(i) : 1e6 + i;
 function pageStickers() {
   return `
   <div class="toolbar">
     <input type="search" id="q" placeholder="Search stickers or effect text" value="${esc(book.q)}">
-    <div class="seg" role="radiogroup" aria-label="Rarity">${[['', 'All'], ['C', 'Common'], ['R', 'Rare'], ['L', 'Legendary']].map(([r, l]) =>
-      `<button role="radio" data-rar="${r}" aria-checked="${book.rar === r}">${l}</button>`).join('')}</div>
-    <button class="btn slim" data-sheet="drops">When stickers drop</button>
-  </div>
-  <div class="tabs" role="tablist" aria-label="Category">
-    ${[['', 'All'], ...CATS.map(c => [c, catName(c)])].map(([c, l]) =>
-      `<button role="tab" data-cat="${c}" aria-selected="${book.cat === c}">${esc(l)}</button>`).join('')}
+    ${pickHtml('page', 'Book page', book.page, [['', 'All pages'], ...D.book.map(p => [p.id, p.n])])}
+    ${pickHtml('cat', 'Category', book.cat, [['', 'All categories'], ...CATS.map(c => [c, catName(c)])])}
+    ${pickHtml('rar', 'Rarity', book.rar, [['', 'All rarities'], ['C', 'Common'], ['R', 'Rare'], ['L', 'Legendary']])}
+    <button class="help" data-sheet="drops" aria-label="When stickers drop" title="When stickers drop">?</button>
   </div>
   <div class="book" id="book"></div>`;
 }
@@ -298,9 +304,21 @@ function renderBook() {
   if (!el) return;
   const qw = fold(book.q).split(' ').filter(w => w && w !== '#');
   const idx = qw.length ? bookIndex() : null, phrase = idx && bookPhrase(qw);
-  const list = S.map((s, i) => [s, i, idx ? bookMatch(idx[i], qw, phrase) : 1]).filter(([s, , hit]) => hit &&
-    s.alt === undefined && (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar))
-    .sort((a, b) => b[2] - a[2]);
+  const hit = i => { const s = S[i]; return (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar) ?
+    (idx ? bookMatch(idx[i], qw, phrase) : 1) : 0; };
+  const pg = D.book.find(p => p.id === book.page);
+  if (pg) {   // the book page: matching stickers stuck on their spots, the rest left as the game's empty silhouettes
+    const shown = pg.spots.filter(([i]) => hit(i));
+    el.innerHTML = `<div class="bookpage" style="aspect-ratio:${pg.ar[0]} / ${pg.ar[1]};background-image:url('${pg.img}')">
+      ${shown.map(([i, x, y, w, h]) => `<button class="spot" data-unit="${canon(i)}" title="${esc(S[i].n)}"
+        style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><img alt="${esc(S[i].n)}" src="${S[i].img}"></button>`).join('')}
+    </div>${shown.length ? '' : '<p class="note">No stickers on this page match.</p>'}`;
+    el.className = 'book paged';
+    return;
+  }
+  el.className = 'book';
+  const list = S.map((s, i) => [s, i, s.alt === undefined ? hit(i) : 0]).filter(([, , h]) => h)
+    .sort((a, b) => b[2] - a[2] || bookPos(a[1]) - bookPos(b[1]));
   el.innerHTML = list.length ? list.map(([s, i]) => `<button class="r-${s.r}" data-unit="${i}" title="${esc(s.n)}">
     <img loading="lazy" alt="" src="${s.img}"><span>${esc(s.n)}</span></button>`).join('')
     : '<p class="note">No stickers match.</p>';
@@ -321,10 +339,9 @@ function pageToys() {
 
 // ---------------------------------------------------------------- page: booster packs (05_run_economy_meta.md § 6.1, § 7.2)
 const P = D.packs;
-// the pack art with its title in the game's stacked labels (BoosterPack_Product.tscn: white on Label2's outline)
+// the pack as the game draws it: art + title + overlays, pre-rendered by Godot (08_ui_survey.md § 9)
 function packArt(p) {
-  return `<span class="pack-art" style="--o1:${p.oc[0]};--o2:${p.oc[1]};--o3:${p.oc[2]}"><img alt="" src="${p.img}">
-    <span class="ttl">${esc(p.n.toUpperCase())}</span></span>`;
+  return `<span class="pack-art"><img alt="${esc(p.n)}" src="${p.img}"></span>`;
 }
 function pagePacks() {
   return `<p class="lead">Every pack holds ${P[0].count} stickers; the last one is always special: 90% Holo, 10% Gold.</p>
@@ -826,8 +843,6 @@ document.addEventListener('click', e => {
   if (ds.more && top) { top.open.add(ds.more); drawSheet(); return; }
   if (ds.q && top) { top.q = Math.max(1, top.q + +ds.q); drawSheet(); return; }
   if (ds.catgo !== undefined) { book.cat = ds.catgo; book.rar = ''; go('#/stickers'); return; }
-  if (ds.rar !== undefined) { book.rar = ds.rar; render(); return; }
-  if (ds.cat !== undefined) { book.cat = ds.cat; render(); return; }
   if (ds.toyrar !== undefined) { toyF.rar = ds.toyrar; render(); return; }
   if (ds.addcard !== undefined) {
     state.stickers.push({ i: +ds.addcard });
@@ -859,6 +874,7 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.dataset.pick) { book[e.target.dataset.pick] = e.target.value; renderBook(); return; }
   if (e.target.dataset.fin !== undefined) {
     const x = state.stickers[+e.target.dataset.fin];
     x.f = e.target.value === 'none' ? undefined : e.target.value;

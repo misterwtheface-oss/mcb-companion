@@ -51,6 +51,12 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   show the stage it falls in (day / last day, RunInfo.cs:41-56); picked themes act as main themes in the weight.
   The "When stickers drop" stage table now uses the same stage rule.
 
+- 2026-12-02: sticker book filters are drop-downs (book page, category, rarity) and "When stickers drop" is a "?"
+  button; starter deck previews have no Craft buttons (opponent decks keep theirs). Packs are the game's own drawing
+  (Godot render of each pack scene: gold title letters, holo ring, shadow, "Guaranteed special sticker"), replacing the
+  CSS title. Stickers follow the game's collection book order; picking a book page shows the page as in the game, with
+  matching stickers on their spots and the rest as the page's silhouettes (pans sideways on a phone).
+
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.
 - Sticker placement: the game scatters stickers at random spots; the app shares the window evenly.
@@ -60,4 +66,6 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
 - Generic channels (Stars, Fever) link most stickers to each other; a "strength" or relevance rank for links would
   make the synergy lists sharper (graph work in the extract, synergy-graph skill).
 - Starter deck names are the icon themes (the game shows no deck name).
+- Synergy lists: producer / consumer fix parked for its own session (hand-off in ../_mcb_extract/CONTEXT_MAP.md
+  § Next session): ~1 in 5 links point the wrong way or are duplicates; "needs N" and "spends" read as "more is better".
 - Story events (Mall, Daytrip ...) listed as one row; their options are not broken out yet.
