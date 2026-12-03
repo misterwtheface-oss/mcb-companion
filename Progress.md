@@ -69,6 +69,10 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   shield category, snake. From the code's produces rows (`makes_groups` in the extract's data/app, icon per group
   cited from a game text that reads the group); hidden when the line's text already shows the icon (Snake, Fruit
   Skewer). 70 stickers + 7 toys before that filter. Cogs have no generic icon in the game, so no badge.
+- 2026-12-02: fuzzy sticker search: names are built from code ids, so name and category words also match loosely:
+  typos (1 edit for 4-7 letters, 2 for 8+, neighbour swaps count once, also against the start of a word), spacing
+  (lady bug / ladybug, t rex / trex, mollamolla) and plurals. Ranking: phrase > all words in one line or the exact
+  name without spaces > loose hits. No alias list yet (tyrannosaur does not find T-Rex).
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.

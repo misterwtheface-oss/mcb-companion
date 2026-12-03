@@ -295,20 +295,56 @@ function pageStickers() {
 const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/['’]/g, '').replace(/\{\d+\}/g, ' # ').replace(/[^a-z0-9#]+/g, ' ').trim();
 const searchText = t => fold(String(t || '').replace(/\[(?:icon|keyword)=([^\]]+)\]/g, ' $1 ').replace(/\[[^\]]*\]/g, ' '));
-let BOOK_IDX = null;
+let BOOK_IDX = null, NAME_IDX = null;
 function bookIndex() {
   return BOOK_IDX || (BOOK_IDX = S.map(s => [...(s.t || [s.tpl]), ...(s.tips || []).flat()].map(t => {
     const words = searchText(s.n + ' ' + t).split(' ');
     return { text: words.join(' '), nums: new Set(words.filter(w => /^\d+$/.test(w))), anyNum: words.includes('#') };
   })));
 }
-// 2 = the query as a phrase in one line, 1 = every query word in one line (numbers whole, words anywhere in a word), 0 = miss
+// names are built from code ids (no display name in the game), so the name and category words also match loosely:
+// typos, spacing (lady bug = ladybug, t rex = trex) and plurals
+function nameIndex() {
+  return NAME_IDX || (NAME_IDX = S.map(s => {
+    const words = fold(s.n + ' ' + s.c.map(catName).join(' ')).split(' ').filter(w => !/^\d+$/.test(w));
+    return { words, joined: fold(s.n).replace(/ /g, '') };
+  }));
+}
+// optimal string alignment distance (one swap of neighbours counts as one edit), stops early past max
+function editDist(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let p2 = [], p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) {
+      c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1);
+    }
+    if (Math.min(...c) > max) return max + 1;
+    p2 = p; p = c;
+  }
+  return p[b.length];
+}
+// a query word close to a name word: inside it, or within 1 edit (4-7 letters) / 2 edits (8+) of it or of its start
+function nearWord(w, nw) {
+  if (nw.includes(w)) return true;
+  const max = w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0;
+  return max > 0 && (editDist(w, nw, max) <= max || (nw.length > w.length && editDist(w, nw.slice(0, w.length), max) <= max));
+}
+// 3 = the query as a phrase in one line, 2 = every query word in one line (numbers whole, words anywhere in a word)
+// or the name with spacing ignored,
+// 1 = loose: every word in a line or close to a name / category word, 0 = miss
 function bookPhrase(qw) {
   return new RegExp(qw.map(w => /^\d+$/.test(w) ? `(?<![0-9])(?:${w}|#)(?![0-9])` : w).join(' '));
 }
-function bookMatch(lines, qw, phrase) {
-  if (lines.some(ix => phrase.test(ix.text))) return 2;
-  return lines.some(ix => qw.every(w => /^\d+$/.test(w) ? ix.anyNum || ix.nums.has(w) : ix.text.includes(w))) ? 1 : 0;
+function bookMatch(lines, qw, phrase, name) {
+  if (lines.some(ix => phrase.test(ix.text))) return 3;
+  const inLine = (ix, w) => /^\d+$/.test(w) ? ix.anyNum || ix.nums.has(w) : ix.text.includes(w);
+  if (lines.some(ix => qw.every(w => inLine(ix, w)))) return 2;
+  const qj = qw.join('');   // spacing ignored: an exact hit ranks with the word hits, a near one with the loose ones
+  if (qj.length >= 3 && name.joined.includes(qj)) return 2;
+  if (qj.length >= 4 && nearWord(qj, name.joined)) return 1;
+  return lines.some(ix => qw.every(w => inLine(ix, w) || (!/^\d+$/.test(w) && name.words.some(nw => nearWord(w, nw))))) ? 1 : 0;
 }
 function renderBook() {
   const el = $('#book');
@@ -316,7 +352,7 @@ function renderBook() {
   const qw = fold(book.q).split(' ').filter(w => w && w !== '#');
   const idx = qw.length ? bookIndex() : null, phrase = idx && bookPhrase(qw);
   const hit = i => { const s = S[i]; return (!book.cat || s.c.includes(book.cat)) && (!book.rar || s.r === book.rar) ?
-    (idx ? bookMatch(idx[i], qw, phrase) : 1) : 0; };
+    (idx ? bookMatch(idx[i], qw, phrase, nameIndex()[i]) : 1) : 0; };
   const pg = D.book.find(p => p.id === book.page);
   if (pg) {   // the book page: matching stickers stuck on their spots, the rest left as the game's empty silhouettes
     const shown = pg.spots.filter(([i]) => hit(i));
