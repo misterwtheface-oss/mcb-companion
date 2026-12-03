@@ -213,6 +213,10 @@ for ks in by_row.values():
     head = stickers[ks[0]]
     name = re.sub(r'\s*\d+$', '', head['n'])
     head['alts'] = ks[1:]
+    # only the head is searched, so it carries every version's art names (Bug2 ladybug, Bug3 dragonfly ...)
+    al = list(dict.fromkeys(a for k in ks for a in stickers[k].get('al', [])))
+    if al:
+        head['al'] = al
     for k in ks:
         stickers[k]['n'] = name
         if k != ks[0]:

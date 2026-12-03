@@ -77,6 +77,10 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   turtle -> Shell, party hat -> Squirrel, ice cream -> Sugar Glider, sunfish -> Mola Mola, tyrannosaur -> T-Rex).
   Many game ids no longer match their art (Snowman is a rabbit), so the id-built names mislead; shown names are
   unchanged. Source: the extract's data/sticker_aliases.json (`al` in data.js); they rank like the name.
+- 2026-12-03: art names, second pass: two independent reviewers per sticker (6 groups x 2, contact sheets from the
+  extract's tools/alias_sheets.py, merged by tools/alias_merge.py) added 3049 names (1715 proposed by both) to 477
+  stickers, incl. the 54 that had none. Art versions (Bug 1-4, Candy, Clue) now pool their names onto the listed
+  sticker, so "ladybug" / "dragonfly" find Bug.
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.
