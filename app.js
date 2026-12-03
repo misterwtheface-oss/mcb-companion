@@ -297,7 +297,8 @@ const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLow
 const searchText = t => fold(String(t || '').replace(/\[(?:icon|keyword)=([^\]]+)\]/g, ' $1 ').replace(/\[[^\]]*\]/g, ' '));
 let BOOK_IDX = null, NAME_IDX = null;
 function bookIndex() {
-  return BOOK_IDX || (BOOK_IDX = S.map(s => [...(s.t || [s.tpl]), ...(s.tips || []).flat()].map(t => {
+  // the art names (s.al: what a player may call the picture) count as one more line, so they rank like the name
+  return BOOK_IDX || (BOOK_IDX = S.map(s => [...(s.t || [s.tpl]), ...(s.tips || []).flat(), ...(s.al || [])].map(t => {
     const words = searchText(s.n + ' ' + t).split(' ');
     return { text: words.join(' '), nums: new Set(words.filter(w => /^\d+$/.test(w))), anyNum: words.includes('#') };
   })));
@@ -306,8 +307,8 @@ function bookIndex() {
 // typos, spacing (lady bug = ladybug, t rex = trex) and plurals
 function nameIndex() {
   return NAME_IDX || (NAME_IDX = S.map(s => {
-    const words = fold(s.n + ' ' + s.c.map(catName).join(' ')).split(' ').filter(w => !/^\d+$/.test(w));
-    return { words, joined: fold(s.n).replace(/ /g, '') };
+    const words = fold([s.n, ...s.c.map(catName), ...(s.al || [])].join(' ')).split(' ').filter(w => !/^\d+$/.test(w));
+    return { words, joined: [s.n, ...(s.al || [])].map(n => fold(n).replace(/ /g, '')) };
   }));
 }
 // optimal string alignment distance (one swap of neighbours counts as one edit), stops early past max
@@ -342,8 +343,8 @@ function bookMatch(lines, qw, phrase, name) {
   const inLine = (ix, w) => /^\d+$/.test(w) ? ix.anyNum || ix.nums.has(w) : ix.text.includes(w);
   if (lines.some(ix => qw.every(w => inLine(ix, w)))) return 2;
   const qj = qw.join('');   // spacing ignored: an exact hit ranks with the word hits, a near one with the loose ones
-  if (qj.length >= 3 && name.joined.includes(qj)) return 2;
-  if (qj.length >= 4 && nearWord(qj, name.joined)) return 1;
+  if (qj.length >= 3 && name.joined.some(j => j.includes(qj))) return 2;
+  if (qj.length >= 4 && name.joined.some(j => nearWord(qj, j))) return 1;
   return lines.some(ix => qw.every(w => inLine(ix, w) || (!/^\d+$/.test(w) && name.words.some(nw => nearWord(w, nw))))) ? 1 : 0;
 }
 function renderBook() {

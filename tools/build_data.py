@@ -171,6 +171,8 @@ for s in STK:
             rec['sv'].append([sl['by'], sl['q1'], sl['q2']])   # expected stars per position 0-7 (star_value.py)
         elif sl:
             errors.append(f'sticker {s["id"]}: star slots by {sl.get("by")} not shown by the app')
+    if s.get('aliases'):
+        rec['al'] = s['aliases']   # search-only names from the art (sticker_aliases.json)
     if s['drop']['excluded_from_themes']:
         rec['xb'] = s['drop']['excluded_from_themes']   # ExcludeFromBoosterThemes: never from that theme's pack
     if s['turns_into'] and s['turns_into']['stickers']:
