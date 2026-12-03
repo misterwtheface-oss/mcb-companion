@@ -175,6 +175,15 @@ for s in STK:
         rec['xb'] = s['drop']['excluded_from_themes']   # ExcludeFromBoosterThemes: never from that theme's pack
     if s['turns_into'] and s['turns_into']['stickers']:
         rec['into'] = s['turns_into']['stickers']
+    sub = s.get('sub_text')
+    if sub:
+        # the card's second text box under the line (GetCardSubDescription: usually the token's own tooltip, e.g.
+        # Carrot -> CarrotCounter) + its badge icon (GetSubLabelType); one string when no copy count changes it
+        q = sub.get('by_q') or [sub.get('template') or '']
+        rec['sub'] = q[0] if len(set(q)) == 1 else q
+        if sub.get('badge'):
+            rec['sb'] = sub['badge']
+        used_icons |= set(re.findall(r'\[icon=([^\]]+)\]', ''.join(q) + (sub.get('badge') or '')))
     for txt in rec.get('t', []) + [rec.get('tpl', '')]:
         used_icons |= set(re.findall(r'\[icon=([^\]]+)\]', txt))
     for k in rec['kw']:
@@ -214,6 +223,14 @@ for t in load('toys'):
         rec['blank'] = 1
     if t['unlock']['all'] or t['unlock']['any']:
         rec['ul'] = [t['unlock']['all'], t['unlock']['any']]
+    if t['keywords']:
+        rec['kw'] = t['keywords']
+        errors += [f'toy {t["id"]}: keyword {k} has no tooltip' for k in t['keywords'] if k not in keywords]
+    if t['sub_text']:   # second text box (GetSubLabel), same look as a sticker line's
+        rec['sub'] = t['sub_text'].get('en') or t['sub_text'].get('template') or ''
+        if t['sub_text'].get('badge'):
+            rec['sb'] = t['sub_text']['badge']
+        toy_icons.update(re.findall(r'\[icon=([^\]]+)\]', rec['sub'] + rec.get('sb', '')))
     toy_icons.update(re.findall(r'\[icon=([^\]]+)\]', rec['t']))
     toy_index[t['id']] = len(toys)
     toys.append(rec)

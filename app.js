@@ -41,10 +41,18 @@ function rich(t) {
   h = h.replace(/\[color=#?([0-9a-fA-F]{6,8})\]/g, '<span style="color:#$1">').replace(/\[\/color\]/g, '</span>');
   h = h.replace(/\[b\]/g, '<b>').replace(/\[\/b\]/g, '</b>');
   h = h.replace(/\[p\]\[\/p\]|\[p\]/g, '<br>').replace(/\[\/p\]/g, '');
+  h = h.replace(/\[table=\d+\]/g, '<span class="tbl">').replace(/\[\/table\]/g, '</span>')
+    .replace(/\[cell\]\s*/g, '<span class="cell">').replace(/\s*\[\/cell\]\s*/g, '</span>').replace(/\n/g, '<br>');
   h = h.replace(/\[\/?(center|i|u|wave|shake|outline_size|outline_color|font_size)[^\]]*\]/g, '');
   return `<span class="rt">${h}</span>`;
 }
 const stickerText = (s, q = 1) => s.t ? s.t[Math.min(q, s.t.length) - 1] : (s.tpl || '');
+// the line's second text box (GetCardSubDescription, mostly the token's own tooltip) with its badge icon (GetSubLabelType)
+function subHtml(s, q = 1) {
+  if (!s.sub) return '';
+  const t = Array.isArray(s.sub) ? s.sub[Math.min(q, s.sub.length) - 1] : s.sub;
+  return `<div class="sub">${s.sb ? `<span class="sb">${rich(s.sb)}</span>` : ''}${rich(t)}</div>`;
+}
 function unlockText(ul, short) {
   if (!ul || (!ul[0].length && !ul[1].length)) return '';
   const name = a => !D.achievements[a] ? esc(a) : short ? `<b>${esc(D.achievements[a][0])}</b>`
@@ -152,7 +160,7 @@ function lineHtml(l, attr) {
   const fin = l.gold ? 'gold' : l.holo ? 'holo' : '';
   const rim = fin ? `--rim:url('${fin === 'gold' ? D.ui.goldEdge : D.ui.holoEdge}')` : '';
   return `<div class="line ${fin}" style="${rim}" ${attr}>
-    ${l.count > 1 || l.holo ? `<span class="copies">x${l.q}</span>` : ''}${rich(stickerText(l.s, l.q))}</div>`;
+    ${l.count > 1 || l.holo ? `<span class="copies">x${l.q}</span>` : ''}${rich(stickerText(l.s, l.q))}${subHtml(l.s, l.q)}</div>`;
 }
 // craft: a Craft button under each card (opponent decks; starter decks preview without it)
 function deckGridHtml(id, craft = true) {
@@ -230,7 +238,7 @@ function pageDecks(arg) {
   </section>
   <section class="full-deck">
     <h2>${esc(sel.n)} deck</h2>
-    <div class="toy-line">${toyChip(sel.toy, true)}<div class="tip slim">${rich(toy.t)}</div></div>
+    <div class="toy-line">${toyChip(sel.toy, true)}<div class="tip slim">${rich(toy.t)}${subHtml(toy)}</div></div>
     ${deckGridHtml(sel.deck, false)}
     ${groups.length ? deckSynergyHtml(groups, sel.toy) : ''}
   </section>`;
@@ -275,6 +283,7 @@ function pageStickers() {
     ${pickHtml('page', 'Book page', book.page, [['', 'All pages'], ...D.book.map(p => [p.id, p.n])])}
     ${pickHtml('cat', 'Category', book.cat, [['', 'All categories'], ...CATS.map(c => [c, catName(c)])])}
     ${pickHtml('rar', 'Rarity', book.rar, [['', 'All rarities'], ['C', 'Common'], ['R', 'Rare'], ['L', 'Legendary']])}
+    <button class="help" data-sheet="overlap" aria-label="Category overlap" title="Category overlap">&#9638;</button>
     <button class="help" data-sheet="drops" aria-label="When stickers drop" title="When stickers drop">?</button>
   </div>
   <div class="book" id="book"></div>`;
@@ -676,6 +685,7 @@ function sheetHead(title, img) {
 function sheetHtml(s) {
   if (s.kind === 'unit') return s.id < NS ? stickerSheet(s) : toySheet(s);
   if (s.kind === 'drops') return dropsSheet();
+  if (s.kind === 'overlap') return overlapSheet(s);
   if (s.kind === 'booster') return packSheet(s);
   if (s.kind === 'line') return lineSheet(s);
   return '';
@@ -704,7 +714,7 @@ function stickerSheet(st) {
     <div class="pills"><span class="pill r-${s.r}">${RAR[s.r]}</span>${s.c.map(c => `<button class="pill" data-catgo="${c}">${esc(catName(c))}</button>`).join('')}
       <span class="pill dim">${s.cc} candy</span></div>
     ${s.alts ? `<div class="variants">${[i, ...s.alts].map(k => `<img alt="" src="${S[k].img}">`).join('')}<span class="dim">${s.alts.length + 1} art versions, same sticker: they merge into one line on a card.</span></div>` : ''}
-    <div class="preview"><div class="line">${max > 1 ? `<span class="copies">x${st.q}</span>` : ''}${rich(stickerText(s, st.q))}</div></div>
+    <div class="preview"><div class="line">${max > 1 ? `<span class="copies">x${st.q}</span>` : ''}${rich(stickerText(s, st.q))}${subHtml(s, st.q)}</div></div>
     ${max > 1 ? `<div class="stepper"><button class="btn slim" data-q="-1" ${st.q <= 1 ? 'disabled' : ''}>−</button>
       <span>${st.q} ${st.q === 1 ? 'copy' : 'copies'} on one card</span><button class="btn slim" data-q="1" ${st.q >= max ? 'disabled' : ''}>+</button></div>` : ''}
     ${s.tips ? `<div class="tips">${s.tips.map(hiddenTipHtml).join('')}</div>` : ''}
@@ -745,12 +755,68 @@ function toySheet(st) {
   return `${sheetHead(esc(t.n), t.img)}
   <div class="scroll">
     <div class="pills"><span class="pill r-${t.r}">${RAR[t.r]}</span></div>
-    <div class="tip">${rich(t.t)}</div>
+    <div class="tip">${rich(t.t)}${subHtml(t)}</div>
     ${t.blank ? '<div class="note">The numbers grow during the run, so the text shows the game\'s blanks.</div>' : ''}
     <ul class="facts">${ul ? `<li>Unlock: ${ul}</li>` : '<li>Unlocked from the start.</li>'}
       ${starters.length ? `<li>Starter toy of: ${starters.map(p => `<button class="ulink" data-gosheet="#/decks/${p.id}">${esc(p.n)} deck</button>`).join(', ')}</li>` : ''}
       ${opps.length ? `<li>Carried by: ${opps.map(o => `<button class="ulink" data-gosheet="#/battles/opp/${o.id}">${esc(o.n)}</button>`).join(', ')}</li>` : ''}</ul>
     ${FEATURES.synergy ? synergyHtml(st.id, st.open) : ''}
+    ${FEATURES.keywordTips && t.kw ? `<div class="tips">${t.kw.map(tipHtml).join('')}</div>` : ''}
+  </div>`;
+}
+// category overlap: stickers carrying both categories (art variants count once). Order: biggest category first, then
+// always the one sharing most with the last placed, so categories that mix sit side by side.
+let OVERLAP = null;
+function overlapData() {
+  if (OVERLAP) return OVERLAP;
+  const units = S.map((s, i) => i).filter(i => S[i].alt === undefined);
+  const pair = new Map(), key = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+  for (const i of units) {
+    const cs = [...new Set(S[i].c)];
+    for (const a of cs) for (const b of cs) if (a <= b) {
+      const k = key(a, b);
+      if (!pair.has(k)) pair.set(k, []);
+      pair.get(k).push(i);
+    }
+  }
+  const get = (a, b) => pair.get(key(a, b)) || [];
+  const left = [...CATS].sort((a, b) => get(b, b).length - get(a, a).length), order = [left.shift()];
+  while (left.length) {
+    const last = order[order.length - 1];
+    left.sort((a, b) => get(last, b).length - get(last, a).length || get(b, b).length - get(a, a).length);
+    order.push(left.shift());
+  }
+  let max = 0;
+  for (const a of order) for (const b of order) if (a !== b) max = Math.max(max, get(a, b).length);
+  return (OVERLAP = { order, get, max });
+}
+function overlapSheet(st) {
+  const { order, get, max } = overlapData();
+  const [a, b] = st.pair || [];
+  const cell = (r, c) => {
+    const n = get(r, c).length, on = r === a && c === b;
+    if (r === c) return `<td class="diag${on ? ' on' : ''}" data-pair="${r}|${c}">${n}</td>`;
+    if (!n) return '<td class="nil"></td>';
+    const t = Math.sqrt(n / max);   // share of the largest pair, square root so 1-3 stay visible
+    return `<td class="${t > .55 ? 'hi' : ''}${on ? ' on' : ''}" style="--t:${(0.18 + 0.82 * t).toFixed(2)}" data-pair="${r}|${c}">${n}</td>`;
+  };
+  let pick = '<p class="dim">Tap a number to list its stickers.</p>';
+  if (a) {
+    const list = get(a, b).sort((x, y) => S[x].n.localeCompare(S[y].n));
+    const solo = a === b ? list.filter(i => S[i].c.length === 1).length : 0;
+    pick = `<h3>${a === b ? `${esc(catName(a))}: ${list.length} stickers, ${solo} only in this category`
+      : `${esc(catName(a))} + ${esc(catName(b))}: ${list.length} in both`}</h3>
+      <div class="units">${list.map(i => unitThumb(i)).join('')}</div>
+      ${a === b ? `<button class="link" data-catgo="${a}">Open ${esc(catName(a))} in the book</button>` : ''}`;
+  }
+  return `${sheetHead('Category overlap')}
+  <div class="scroll">
+    <p class="lead">Stickers in both categories. The yellow diagonal is each category's size.</p>
+    <div class="overlap"><table>
+      <thead><tr><th></th>${order.map(c => `<th class="col${c === b ? ' on' : ''}"><span>${esc(catName(c))}</span></th>`).join('')}</tr></thead>
+      <tbody>${order.map(r => `<tr><th class="${r === a ? 'on' : ''}">${esc(catName(r))}</th>${order.map(c => cell(r, c)).join('')}</tr>`).join('')}</tbody>
+    </table></div>
+    <div class="overlap-pick">${pick}</div>
   </div>`;
 }
 // item 7: what decides when a sticker can be offered (02_stickers.md § 8)
@@ -800,7 +866,7 @@ function lineSheet(st) {
   const b = D.bases.find(x => x.id === state.base);
   return `${sheetHead(esc(s.n), s.img)}
   <div class="scroll">
-    <div class="preview" style="--face:${b.face};--lip:${b.lip}"><div class="line">${rich(stickerText(s, l.q))}</div></div>
+    <div class="preview" style="--face:${b.face};--lip:${b.lip}"><div class="line">${rich(stickerText(s, l.q))}${subHtml(s, l.q)}</div></div>
     ${n > 1 ? `<div class="moves"><button class="btn slim" data-move="-1" ${k === 0 ? 'disabled' : ''}>Fire earlier</button>
       <button class="btn slim" data-move="1" ${k === n - 1 ? 'disabled' : ''}>Fire later</button></div>` : ''}
     ${rows}
@@ -820,7 +886,7 @@ function toast(html) {
 }
 function rerenderCraft() { if (route().page === 'craft') render(); else saveCraft(); }
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, .line, summary, a');
+  const t = e.target.closest('button, .line, summary, a, td[data-pair]');
   if (!t) { if (e.target.id === 'sheet-root') history.back(); return; }
   const top = sheets[sheets.length - 1];
   const ds = t.dataset;
@@ -839,6 +905,12 @@ document.addEventListener('click', e => {
     const th = packF.themes, k = th.indexOf(ds.ptheme);
     if (k >= 0) th.splice(k, 1); else { th.push(ds.ptheme); if (th.length > 3) th.shift(); }
     drawSheet(); return;
+  }
+  if (ds.pair && top) {   // keep the matrix's sideways scroll across the redraw
+    const x = document.querySelector('.overlap')?.scrollLeft || 0;
+    top.pair = ds.pair.split('|'); drawSheet();
+    const o = document.querySelector('.overlap'); if (o) o.scrollLeft = x;
+    return;
   }
   if (ds.more && top) { top.open.add(ds.more); drawSheet(); return; }
   if (ds.q && top) { top.q = Math.max(1, top.q + +ds.q); drawSheet(); return; }

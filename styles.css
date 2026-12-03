@@ -61,6 +61,15 @@ button { font-family: var(--font); }
 .moves { display: flex; gap: 8px; }
 .moves button { flex: 1; }
 .moves button:disabled { opacity: .4; }
+/* second text box under the line: StickerEffect.tscn Sublabel_PanelContainer (margins 5/5/5/10, 27 px text) with
+   the TokenType badge on the right (StyleBoxFlat_nxnql: #2243CC, radius 12, padding 5) */
+.sub { display: flex; align-items: flex-start; gap: calc(6px * var(--s));
+  margin: calc(5px * var(--s)) 0 calc(5px * var(--s)); padding: 0 calc(5px * var(--s)); font-weight: 600; }
+.sub > .rt { flex: 1; }
+.sub .sb { order: 2; margin-top: calc(-6px * var(--s)); background: #2243CC; border-radius: calc(12px * var(--s));
+  padding: calc(5px * var(--s)); line-height: 1; }
+.rt .tbl { display: flex; flex-direction: column; gap: calc(10px * var(--s)); }
+.rt .cell { display: block; }
 .rt img.icon { height: 1.11em; width: auto; vertical-align: -0.24em; }
 .rt .kw, .rt b { font-weight: 800; }
 .rt .kw { color: var(--keyword); text-transform: uppercase; }
@@ -335,3 +344,21 @@ table.grid td.num { text-align: right; font-weight: 800; }
   .page-craft #actions { justify-content: flex-start; }
   .panel { border-radius: 22px; height: 84vh; margin-bottom: 5vh; }
 }
+
+/* ---------------------------------------------------------------- category overlap sheet */
+.overlap { overflow-x: auto; overscroll-behavior-x: contain; margin: 0 -14px; padding: 0 14px 4px; }
+.overlap table { border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; }
+.overlap th { font-weight: 700; font-size: 12px; white-space: nowrap; color: rgba(255,255,255,.8); }
+.overlap tbody th { position: sticky; left: -14px; z-index: 1; background: var(--tip); text-align: right; padding: 0 6px 0 0; }
+.overlap th.col { vertical-align: bottom; height: 82px; padding: 0 0 4px; }
+.overlap th.col span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; }
+.overlap th.on { color: var(--keyword); }
+.overlap td { width: 28px; min-width: 28px; height: 28px; padding: 0; border-radius: 7px; text-align: center;
+  font-size: 12px; font-weight: 800; cursor: pointer; background: rgba(255,255,255,var(--t)); color: #3b2a8f; }
+.overlap td:not(.hi):not(.diag) { color: #fff; }
+.overlap td.diag { background: transparent; box-shadow: inset 0 0 0 2px var(--keyword); color: var(--keyword); }
+.overlap td.nil { background: transparent; cursor: default; position: relative; }
+.overlap td.nil::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: 3px; height: 3px; margin: -1.5px;
+  border-radius: 50%; background: rgba(255,255,255,.18); }
+.overlap td.on { outline: 3px solid var(--keyword); outline-offset: 1px; }
+.overlap-pick h3 { margin-top: 0; }
