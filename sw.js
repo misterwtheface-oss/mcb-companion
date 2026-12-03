@@ -14,7 +14,7 @@
   OFFLINE: once the page signals it, the whole precache list is fetched in the background, so the full app works
   offline after one online visit. BUILD is stamped by ../tools/app/stamp_cache.py (pre-commit + data build).
 */
-const BUILD = "4d9726a9";
+const BUILD = "931d996e";
 const SHELL = `mcb-shell-${BUILD}`;
 const ASSETS = "mcb-assets";
 const KEEP = new Set([SHELL, ASSETS]);

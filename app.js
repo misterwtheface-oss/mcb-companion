@@ -53,6 +53,8 @@ function subHtml(s, q = 1) {
   const t = Array.isArray(s.sub) ? s.sub[Math.min(q, s.sub.length) - 1] : s.sub;
   return `<div class="sub">${s.sb ? `<span class="sb">${rich(s.sb)}</span>` : ''}${rich(t)}</div>`;
 }
+// token groups the line produces (code produces rows): the group's generic icon on the line's top-left corner
+const mgHtml = s => s.mg ? `<span class="mg">${s.mg.map(n => rich(`[icon=${n}]`)).join('')}</span>` : '';
 function unlockText(ul, short) {
   if (!ul || (!ul[0].length && !ul[1].length)) return '';
   const name = a => !D.achievements[a] ? esc(a) : short ? `<b>${esc(D.achievements[a][0])}</b>`
@@ -160,7 +162,7 @@ function lineHtml(l, attr) {
   const fin = l.gold ? 'gold' : l.holo ? 'holo' : '';
   const rim = fin ? `--rim:url('${fin === 'gold' ? D.ui.goldEdge : D.ui.holoEdge}')` : '';
   return `<div class="line ${fin}" style="${rim}" ${attr}>
-    ${l.count > 1 || l.holo ? `<span class="copies">x${l.q}</span>` : ''}${rich(stickerText(l.s, l.q))}${subHtml(l.s, l.q)}</div>`;
+    ${l.count > 1 || l.holo ? `<span class="copies">x${l.q}</span>` : ''}${mgHtml(l.s)}${rich(stickerText(l.s, l.q))}${subHtml(l.s, l.q)}</div>`;
 }
 // craft: a Craft button under each card (opponent decks; starter decks preview without it)
 function deckGridHtml(id, craft = true) {
@@ -714,7 +716,7 @@ function stickerSheet(st) {
     <div class="pills"><span class="pill r-${s.r}">${RAR[s.r]}</span>${s.c.map(c => `<button class="pill" data-catgo="${c}">${esc(catName(c))}</button>`).join('')}
       <span class="pill dim">${s.cc} candy</span></div>
     ${s.alts ? `<div class="variants">${[i, ...s.alts].map(k => `<img alt="" src="${S[k].img}">`).join('')}<span class="dim">${s.alts.length + 1} art versions, same sticker: they merge into one line on a card.</span></div>` : ''}
-    <div class="preview"><div class="line">${max > 1 ? `<span class="copies">x${st.q}</span>` : ''}${rich(stickerText(s, st.q))}${subHtml(s, st.q)}</div></div>
+    <div class="preview"><div class="line">${max > 1 ? `<span class="copies">x${st.q}</span>` : ''}${mgHtml(s)}${rich(stickerText(s, st.q))}${subHtml(s, st.q)}</div></div>
     ${max > 1 ? `<div class="stepper"><button class="btn slim" data-q="-1" ${st.q <= 1 ? 'disabled' : ''}>−</button>
       <span>${st.q} ${st.q === 1 ? 'copy' : 'copies'} on one card</span><button class="btn slim" data-q="1" ${st.q >= max ? 'disabled' : ''}>+</button></div>` : ''}
     ${s.tips ? `<div class="tips">${s.tips.map(hiddenTipHtml).join('')}</div>` : ''}
@@ -755,7 +757,7 @@ function toySheet(st) {
   return `${sheetHead(esc(t.n), t.img)}
   <div class="scroll">
     <div class="pills"><span class="pill r-${t.r}">${RAR[t.r]}</span></div>
-    <div class="tip">${rich(t.t)}${subHtml(t)}</div>
+    <div class="tip">${mgHtml(t)}${rich(t.t)}${subHtml(t)}</div>
     ${t.blank ? '<div class="note">The numbers grow during the run, so the text shows the game\'s blanks.</div>' : ''}
     <ul class="facts">${ul ? `<li>Unlock: ${ul}</li>` : '<li>Unlocked from the start.</li>'}
       ${starters.length ? `<li>Starter toy of: ${starters.map(p => `<button class="ulink" data-gosheet="#/decks/${p.id}">${esc(p.n)} deck</button>`).join(', ')}</li>` : ''}

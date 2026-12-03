@@ -64,6 +64,11 @@ battles, week bosses, challenge bosses, with deck lists) · Craft.
   Toys: keyword tooltips (25 toys, were not shown at all) and their second box (GetSubLabel, 14 toys).
 - 2026-12-02: Category overlap sheet (grid button next to "?" in the sticker book): stickers in both categories,
   yellow diagonal = category size, strength = share of the largest pair; tap a number for the stickers.
+- 2026-12-02: token group badges: an effect line (cards, sticker sheet, toy text) that produces a token from a group
+  the game tests as one shows that group's generic icon in a blue corner badge: leaf = plants (14 tokens), fruit,
+  shield category, snake. From the code's produces rows (`makes_groups` in the extract's data/app, icon per group
+  cited from a game text that reads the group); hidden when the line's text already shows the icon (Snake, Fruit
+  Skewer). 70 stickers + 7 toys before that filter. Cogs have no generic icon in the game, so no badge.
 
 ## Open
 - Drag to reorder lines on the card (game: drag a line); now via Fire earlier / later in the line's sheet.

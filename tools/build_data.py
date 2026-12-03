@@ -186,6 +186,12 @@ for s in STK:
         used_icons |= set(re.findall(r'\[icon=([^\]]+)\]', ''.join(q) + (sub.get('badge') or '')))
     for txt in rec.get('t', []) + [rec.get('tpl', '')]:
         used_icons |= set(re.findall(r'\[icon=([^\]]+)\]', txt))
+    # generic group icon (leaf / fruit / shieldcategory / snake) for each token group the line produces, from the
+    # code's produces rows (../_mcb_extract makes_groups); skipped when the text already shows that icon
+    mg = [g['icon'] for g in s.get('makes_groups', []) if f"[icon={g['icon']}]" not in ''.join(rec.get('t', [])) + rec.get('tpl', '')]
+    if mg:
+        rec['mg'] = mg
+        used_icons |= set(mg)
     for k in rec['kw']:
         if k not in keywords:
             errors.append(f'sticker {s["id"]}: keyword {k} has no tooltip')
@@ -232,6 +238,10 @@ for t in load('toys'):
             rec['sb'] = t['sub_text']['badge']
         toy_icons.update(re.findall(r'\[icon=([^\]]+)\]', rec['sub'] + rec.get('sb', '')))
     toy_icons.update(re.findall(r'\[icon=([^\]]+)\]', rec['t']))
+    mg = [g['icon'] for g in t.get('makes_groups', []) if f"[icon={g['icon']}]" not in rec['t']]
+    if mg:
+        rec['mg'] = mg
+        toy_icons.update(mg)
     toy_index[t['id']] = len(toys)
     toys.append(rec)
 missing_icons = sorted(i for i in toy_icons if i not in icons)

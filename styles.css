@@ -55,6 +55,11 @@ button { font-family: var(--font); }
   background: linear-gradient(var(--face), var(--face)) padding-box, var(--rim) center / cover border-box; }
 .line.holo { background: linear-gradient(var(--face), var(--face)) padding-box,
   linear-gradient(rgba(255,255,255,.33), rgba(255,255,255,.33)) border-box, var(--rim) center / cover border-box; }
+/* produced token group: the generic icon in the TokenType badge look (#2243CC, radius 12, padding 5) */
+.line .mg, .tip .mg { position: absolute; left: calc(-12px * var(--s)); top: calc(-26px * var(--s)); display: flex;
+  gap: calc(4px * var(--s)); background: #2243CC; border-radius: calc(12px * var(--s)); padding: calc(5px * var(--s));
+  line-height: 1; font-size: calc(22px * var(--s)); box-shadow: 0 2px 0 var(--shadow); z-index: 1; }
+.tip .mg { --s: 0.7; left: auto; right: -12px; top: -12px; }
 .line .copies { position: absolute; right: calc(-14px * var(--s)); top: calc(-14px * var(--s)); min-width: 22px; height: 22px;
   border-radius: 11px; background: #fff; color: var(--lip); font-weight: 900; font-size: 13px; line-height: 22px;
   padding: 0 5px; box-shadow: 0 2px 0 var(--shadow); }
